@@ -1,0 +1,6 @@
+{
+    "name": "Cd.Combat",
+    "rootNamespace": "Cd.Combat",
+    "references": ["Cd.Combat.Contracts"],
+    "noEngineReferences": true
+}

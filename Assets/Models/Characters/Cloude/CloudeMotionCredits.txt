@@ -1,0 +1,35 @@
+Motion attribution  |  动作来源
+
+ACCAD Open Motion Project, Male 2
+Advanced Computing Center for the Arts and Design (ACCAD)
+The Ohio State University
+https://accad.osu.edu/research/motion-lab/mocap-system-and-data
+https://accad.osu.edu/sites/accad.osu.edu/files/Male2_bvh.zip
+Creative Commons Attribution 3.0 Unported (CC BY 3.0)
+https://creativecommons.org/licenses/by/3.0/
+
+Adapted for the supplied Cloude character. Changes include excerpting, time
+remapping, pose blending, retargeting, foot and hand placement, in-place
+movement, contact corrections, hand poses and secondary garment motion.
+The credit and license above apply to the source motion data. They confer
+no rights in the separately supplied character, clothing, or textures.
+动作经截取、重定时、重定向、动作衔接、手脚轨迹和接触校正，另行添加握拳与服饰动态。
+上述署名和许可仅涉及所用动作数据。分发改编动作时请保留出处、许可链接和改动说明。
+人物、服饰和贴图来自委托人提供的工程，分发前请另行确认这些素材的使用权。
+
+
+Source takes in Male2_bvh.zip, zero-based inclusive BVH sample numbers
+Ready            Male2_E8_Bounce.bvh   [112–160]
+Advance          Male2_E3_Advance.bvh   [38–66]
+Retreat          Male2_E5_Retreat.bvh   [41–66]
+StepLeft         Male2_E9_SideStepLeft.bvh   [13–43]
+StepRight        Male2_E10_SideStepRight.bvh   [9–38]
+Crouch           Male2_D14_ReadyToCrouch.bvh   [25–72]
+Jump             Male2_C19_RunToJumpToWalk.bvh   [6–45]
+Guard            Male2_E17_BlockMiddleHigh.bvh   [8–49]
+Jab              Male2_E2_JabRight.bvh   [16–36]
+Cross            Male2_E3_CrossLeft.bvh   [12–55]
+FrontKick        Male2_G2_FrontKick.bvh   [6–42]
+Roundhouse       Male2_G14_RoundhouseBodyLeft.bvh   [0–45]
+
+Archive SHA-256    F30DC56F8557D4B9F1BD6B8B0C4218C076471DE0A9C1A20F3BC4A8B776CC14B1

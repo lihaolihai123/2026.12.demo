@@ -44,7 +44,17 @@ namespace ArenaDemo.Networking
 
         private void OnEnable() => Register();
 
-        private void OnDisable() => Unregister();
+        public void ClearInput()
+        {
+            move = default;
+            buttons = pressedSinceLastInput = default;
+        }
+
+        private void OnDisable()
+        {
+            Unregister();
+            ClearInput();
+        }
 
         private void Register()
         {
@@ -84,7 +94,12 @@ namespace ArenaDemo.Networking
         public void OnPlayerJoined(NetworkRunner r, PlayerRef player) { }
         public void OnPlayerLeft(NetworkRunner r, PlayerRef player) { }
         public void OnInputMissing(NetworkRunner r, PlayerRef player, NetworkInput input) { }
-        public void OnShutdown(NetworkRunner r, ShutdownReason shutdownReason) { }
+        public event Action<ShutdownReason> Shutdown;
+        public void OnShutdown(NetworkRunner r, ShutdownReason shutdownReason)
+        {
+            ClearInput();
+            Shutdown?.Invoke(shutdownReason);
+        }
         public void OnConnectedToServer(NetworkRunner r) { }
         public void OnDisconnectedFromServer(NetworkRunner r, NetDisconnectReason reason) { }
         public void OnConnectRequest(NetworkRunner r, NetworkRunnerCallbackArgs.ConnectRequest request, byte[] token) { }

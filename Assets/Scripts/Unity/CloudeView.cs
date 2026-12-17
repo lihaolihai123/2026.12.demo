@@ -10,8 +10,14 @@ namespace Cd.Duel
         readonly GameObject model;
         readonly Transform root, spine, hips;
         readonly Dictionary<string,AnimationClip> clips = new();
+        readonly Transform[] bones;
+        readonly Quaternion[] previousPose;
+        Vector3 previousHips;
+        float previousStep;
+        MoveId lastMove;
+        int lastFrame;
 
-        public CloudeView(GameObject prefab, string playerName)
+        public CloudeView(GameObject prefab, string playerName, bool blendAttacks)
         {
             root=new GameObject(playerName).transform;
             model=Object.Instantiate(prefab,root);
@@ -26,6 +32,11 @@ namespace Cd.Duel
             }
             foreach (var skin in model.GetComponentsInChildren<SkinnedMeshRenderer>())
                 skin.updateWhenOffscreen=true;
+            if (blendAttacks)
+            {
+                bones=hips.GetComponentsInChildren<Transform>();
+                previousPose=new Quaternion[bones.Length];
+            }
         }
 
         public void Apply(FighterSnapshot f,FighterSnapshot opponent,float finish)
@@ -61,7 +72,28 @@ namespace Cd.Duel
                     clip="Crouch"; sample=26*Mathf.Clamp01(finish*4);
                     fall=Mathf.SmoothStep(0,1,finish*1.8f); lean=12; break;
             }
+            // Blend only the wind-up. Use the exact authored pose on every contact frame.
+            float weight=1;
+            if (bones!=null && f.State==Attack)
+            {
+                if (lastMove!=f.Move || frame<lastFrame)
+                {
+                    for(int i=0;i<bones.Length;i++) previousPose[i]=bones[i].localRotation;
+                    previousHips=hips.localPosition;
+                    previousStep=model.transform.localPosition.z;
+                }
+                weight=Mathf.Clamp01(.2f+1.5f*frame/(Strike.Get(f.Move).First-1));
+            }
+            lastMove=f.Move;
+            lastFrame=frame;
             clips[clip].SampleAnimation(model,sample/60f);
+            if (weight<1)
+            {
+                for(int i=0;i<bones.Length;i++)
+                    bones[i].localRotation=Quaternion.Slerp(previousPose[i],bones[i].localRotation,weight);
+                hips.localPosition=Vector3.Lerp(previousHips,hips.localPosition,weight);
+                step=Mathf.Lerp(previousStep,step,weight);
+            }
             if(lean>0) spine.rotation=Quaternion.AngleAxis(-lean,root.right)*spine.rotation;
             float y=(float)f.Y;
             if(f.State==Jump) y-=Mathf.Max(0,hips.localPosition.y-.93f);

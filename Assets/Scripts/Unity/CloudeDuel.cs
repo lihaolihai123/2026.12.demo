@@ -15,14 +15,14 @@ namespace Cd.Duel
         MatchSnapshot networkState;
         public bool showBoxes;
         readonly MatchController match=new();
-        readonly MatchRules rules=new(-1.18,1.18,3.25,.76,2.55);
+        readonly MatchRules rules=MatchRules.LocalDuel;
         [SerializeField] DuelHud hud;
         CloudeView one,two;
         Camera lens;
         MaterialPropertyBlock stageData;
         AudioSource sound;
         AudioClip hit,block;
-        InputFrame first,second;
+        LocalDuelInput first,second;
         double accumulator;
         const float EdgeMargin = .70f;
         float stop,finish,shake;
@@ -35,8 +35,8 @@ namespace Cd.Duel
             lens=GetComponent<Camera>();
             lens.orthographic=true;
             networkMovement |= System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-duelOnline") >= 0;
-            one=new CloudeView(fighter,"P1 · Cloude");
-            two=new CloudeView(fighter,"P2 · Cloude");
+            one=new CloudeView(fighter,"P1 · Cloude",!networkMovement);
+            two=new CloudeView(fighter,"P2 · Cloude",!networkMovement);
             stageData=new MaterialPropertyBlock();
             sound=gameObject.AddComponent<AudioSource>();
             hit=ImpactSound(false);
@@ -80,6 +80,7 @@ namespace Cd.Duel
         {
             accumulator=0;
             first=second=default;
+            if (!networkMovement) match.ClearBufferedAttacks();
         }
 
         void OnApplicationFocus(bool focused)
@@ -110,7 +111,8 @@ namespace Cd.Duel
             var source=p1?State.Rival:State.Player;
             float h=(float)Strike.Get(e.Move).Height;
             if (hud) hud.Impact(new Vector3((float)target.X-.16f*source.Facing,h,0),e);
-            if (!networkMovement) stop=Mathf.Max(stop,guarded?.044f:.074f);
+            if (!networkMovement)
+                stop=Mathf.Max(stop,(guarded ? 1 : LocalAttackTiming.For(e.Move).Impact)/60f);
             shake=Mathf.Max(shake,guarded?.013f:e.ComboHits>=4?.072f:e.ComboHits==3?.055f:.043f);
             sound.PlayOneShot(guarded?block:hit,.72f);
         }
@@ -139,7 +141,13 @@ namespace Cd.Duel
                     if(help) match.Pause(); else match.Resume();
                     ClearInput();
                 }
-                if(!help && State.Phase==MatchPhase.Playing) DuelControls.Sample(k,ref first,ref second);
+                if(!help && State.Phase==MatchPhase.Playing)
+                {
+                    InputFrame a=default,b=default;
+                    DuelControls.Sample(k,ref a,ref b);
+                    first.Sample(a);
+                    if (!cpu) second.Sample(b);
+                }
             }
             if(help) return;
             float dt=Mathf.Min(.1f,Time.deltaTime);
@@ -151,9 +159,7 @@ namespace Cd.Duel
             if(State.Phase==MatchPhase.Playing) accumulator+=dt-freeze;
             while(accumulator>=MatchRules.StepSeconds && stop<=0 && State.Phase==MatchPhase.Playing)
             {
-                match.Tick(first,cpu?DuelControls.Spar(State):second);
-                first=first.HeldOnly();
-                second=second.HeldOnly();
+                match.Tick(first.Take(),cpu?DuelControls.Spar(State):second.Take());
                 accumulator-=MatchRules.StepSeconds;
             }
             Present(dt);

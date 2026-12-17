@@ -40,6 +40,11 @@ namespace ArenaDemo.Networking
         BasicAttack = 5,
         SkillI = 6,
         SkillO = 7,
-        SkillP = 8
+        SkillP = 8,
+        Kick = 9,
+        Heavy = 10,
+        Roundhouse = 11,
+        Pulse = 12,
+        Rematch = 13
     }
 }

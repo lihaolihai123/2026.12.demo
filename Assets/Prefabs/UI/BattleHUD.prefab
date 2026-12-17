@@ -1273,6 +1273,12 @@ MonoBehaviour:
     accent: {r: 0.45882353, g: 0.9372549, b: 1, a: 1}
   timer: {fileID: 7775650053847902465}
   mode: {fileID: 493119501100561991}
+  footer:
+  - {fileID: 6685323369463481646}
+  - {fileID: 298669533229107911}
+  - {fileID: 8765815644686001196}
+  roundTitle: {fileID: 3367162787651612367}
+  replay: {fileID: 8563713213420957358}
   result: {fileID: 4850839185539728562}
   winner: {fileID: 668086290745009757}
   instructions: {fileID: 943224131717639499}
@@ -9283,7 +9289,7 @@ MonoBehaviour:
     m_HorizontalOverflow: 1
     m_VerticalOverflow: 1
     m_LineSpacing: 1
-  m_Text: FINAL ROUND
+  m_Text: ROUND 1
 --- !u!114 &1227181829987403643
 MonoBehaviour:
   m_ObjectHideFlags: 0

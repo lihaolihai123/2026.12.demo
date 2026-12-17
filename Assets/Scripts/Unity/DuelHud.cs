@@ -19,10 +19,10 @@ namespace Cd.Duel
 
             internal float contactTime, streakTime;
             internal int count;
-            internal double total;
             internal Vector3 contact;
             internal CombatEventKind kind;
             internal int lastHp, lastEnergy, lastLevel;
+            bool canFollow;
 
             internal void Clear()
             {
@@ -36,14 +36,16 @@ namespace Cd.Duel
                 int hp = Mathf.CeilToInt((float)f.Hp);
                 if (lastHp != hp) health.text = (lastHp = hp).ToString();
                 int value = (int)f.Token;
-                if (lastEnergy != value || lastLevel != f.Level)
+                if (lastEnergy != value || lastLevel != f.Level || canFollow != (f.CancelFrames > 0))
                 {
+                    canFollow = f.CancelFrames > 0;
                     lastEnergy = value;
                     lastLevel = f.Level;
                     percent.text = value + "%";
-                    ready.text = f.Level > 0 ? "觉醒  ×1.2" : value >= 100 ? "突破就绪" :
+                    ready.text = canFollow ? "可追击" : f.Level > 0 ? "觉醒  ×1.2" : value >= 100 ? "突破就绪" :
                         value >= 50 ? "脉冲就绪" : "能量积蓄";
-                    ready.color = value >= 50 || f.Level > 0 ? accent : Color.white;
+                    ready.color = canFollow ? new Color32(255,211,80,255) :
+                        value >= 50 || f.Level > 0 ? accent : Color.white;
                 }
                 life.Fill((float)f.Hp / (float)MatchRules.Default.InitialHp);
                 if (contactTime < .86f) trail.Fill(Mathf.MoveTowards(trail.amount, life.amount, dt * .48f));
@@ -55,7 +57,7 @@ namespace Cd.Duel
         }
 
         public Side left, right;
-        public Text timer, mode, result, winner;
+        public Text timer, mode, result, winner, roundTitle, replay;
         public GameObject instructions, victory;
         public CanvasGroup intro;
         float introTime;
@@ -63,6 +65,8 @@ namespace Cd.Duel
         Font display, chinese;
         int lastSecond;
         RectTransform canvasRect;
+        [SerializeField] RectTransform[] footer;
+        float footerHeight = -1f;
 
         // Use locally installed fonts without redistributing OS font files.
         void Awake()
@@ -80,7 +84,7 @@ namespace Cd.Duel
             if (chinese) Destroy(chinese);
         }
 
-        public void Begin(bool cpu)
+        public void Begin(bool cpu, MatchSnapshot state)
         {
             canvasRect = (RectTransform)transform;
             lastSecond = -1;
@@ -88,12 +92,13 @@ namespace Cd.Duel
             left.Clear();
             right.Clear();
             right.tag.text = cpu ? "CPU" : "P2";
-            mode.text = cpu ? "电脑陪练" : "本地双人";
+            mode.text = $"{(cpu ? "电脑陪练" : "本地双人")}   {state.PlayerWins} - {state.RivalWins}";
+            roundTitle.text = $"ROUND {state.RoundNumber}";
             instructions.SetActive(false);
             victory.SetActive(false);
         }
 
-        public void Impact(Vector3 point, CombatEvent e, MoveId move)
+        public void Impact(Vector3 point, CombatEvent e)
         {
             bool p1 = e.Target == FighterId.Player;
             Side target = p1 ? left : right, attacker = p1 ? right : left;
@@ -103,21 +108,22 @@ namespace Cd.Duel
             target.parry.text = e.Kind == CombatEventKind.Hit ? "" :
                 e.Kind == CombatEventKind.Blocked ? "格挡" : "破防";
             target.count = 0;
-            attacker.move.text = move switch
+            attacker.move.text = e.Move switch
             {
                 MoveId.Normal => "刺拳", MoveId.Kick => "正踢", MoveId.Heavy => "重直拳",
                 MoveId.Roundhouse => "回旋踢", MoveId.Ultimate => "脉冲", _ => "交锋"
             };
             attacker.outcome.text = e.Kind == CombatEventKind.Hit ? "命中" :
                 e.Kind == CombatEventKind.Blocked ? "被格挡" : "破防";
-            // Short hit streak for the display only. No change to stun or damage rules.
-            if (attacker.streakTime <= 0 || e.Kind != CombatEventKind.Hit) attacker.count = 0;
-            if (e.Kind == CombatEventKind.Hit)
+            // The match supplies totals even if a remote render skipped a hit.
+            attacker.count = e.ComboHits;
+            if (e.ComboHits > 1)
             {
-                if (attacker.count++ == 0) attacker.total = 0;
-                attacker.total += e.Amount;
-                attacker.hits.text = attacker.count + " HITS";
-                attacker.damage.text = attacker.total.ToString("0.##") + " DMG";
+                attacker.hits.text = e.ComboHits + " HITS";
+                attacker.hits.color = e.ComboHits == 2 ? Color.white :
+                    e.ComboHits == 3 ? new Color32(255,211,80,255) : new Color32(255,94,48,255);
+                attacker.damage.text = (e.ComboDamageUnits / 100.0).ToString("0.##") + " DMG";
+                attacker.outcome.text = e.ComboHits == 4 ? "连招终结" : "连击";
             }
             attacker.streakTime = 1.1f;
         }
@@ -164,6 +170,20 @@ namespace Cd.Duel
 
         public void Show(Camera camera, MatchSnapshot state, float dt, float finish)
         {
+            // Fit the lower panels below the foot rings, including on wide screens.
+            float floor = camera.WorldToViewportPoint(Vector3.down * .09f).y * canvasRect.rect.height;
+            if (!Mathf.Approximately(footerHeight, floor))
+            {
+                footerHeight = floor;
+                foreach (var panel in footer)
+                {
+                    float scale = Mathf.Clamp01((floor - 4f) / panel.rect.height);
+                    panel.localScale = Vector3.one * scale;
+                    var position = panel.anchoredPosition;
+                    position.y = 2f + panel.rect.height * panel.pivot.y * scale;
+                    panel.anchoredPosition = position;
+                }
+            }
             if (introTime < 1)
             {
                 introTime = Mathf.Min(1, introTime + dt);
@@ -184,9 +204,15 @@ namespace Cd.Duel
             if (finish > .5f && !victory.activeSelf)
             {
                 result.text = state.RemainingFrames == 0 ? "TIME" : "K.O.";
-                double a = state.Player.Hp, b = state.Rival.Hp;
-                winner.text = a == b ? "平局" : (a > b ? left : right).tag.text + "   胜出";
-                winner.color = a == b ? Color.white : (a > b ? left : right).accent;
+                bool final = state.Phase == MatchPhase.MatchEnded;
+                bool tied = state.RoundWinner == FighterId.None;
+                var side = state.RoundWinner == FighterId.Player ? left : right;
+                string score = $"{state.PlayerWins} - {state.RivalWins}";
+                string title = tied ? "平局" : side.tag.text + (final ? " 整场获胜" : " 本局胜出");
+                winner.text = $"{title}   {score}";
+                winner.color = tied ? Color.white : side.accent;
+                replay.text = final ? "R    再战一场" : "N    下一局       R    整场重开";
+                mode.text = $"{(right.tag.text == "CPU" ? "电脑陪练" : "本地双人")}   {score}";
                 victory.SetActive(true);
             }
         }

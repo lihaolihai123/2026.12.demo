@@ -4,11 +4,17 @@
 
 | 预制体 | 动画与表情 | 衣物控制 |
 | --- | --- | --- |
-| [Cloude](../Assets/Prefabs/Characters/Cloude.prefab) | 原有控制器、12 个动作、31 个表情 | 16 条七节裙链和一条三节飘带。原动作已烘焙服饰曲线，额外惯性默认按 30% 混入 |
+| [Cloude](../Assets/Prefabs/Characters/Cloude.prefab) | 原有控制器、12 个动作、43 个表情 | 16 条七节裙链和一条三节飘带。原动作已烘焙服饰曲线，额外惯性默认按 30% 混入 |
 | [CloudeBindPose](../Assets/Prefabs/Characters/CloudeBindPose.prefab) | 同一角色的 A 姿，未挂控制器，可使用 Cloude.controller | 同上。单独使用时可增大 Baked Motion Mix |
 | [BigFish](../Assets/Prefabs/Characters/BigFish.prefab) | A 姿，16 个表情，未挂动作控制器 | 8 条三节裙链和 3 条两节围裙链。围裙跟随相邻前裙，抬腿时前后裙根可避让 |
 
 两人均使用 Generic 和独立 Avatar。朝向为 +Z，Root 在地面，Hips 控制骨盆。以米为单位，含头发的装配高度约 1.70 米和 1.75 米。身体、四肢、手指共 53 条主骨路径一致。静止角度和身材不同，跨角色复用 Generic 曲线时需校正关节角度和脚底位置。单顶点最多 4 个骨骼权重。保留顶点色和第二套 UV，供克劳德礼服着色器使用。
+
+## Cloude 头部
+
+Cloude 与 CloudeBindPose 采用 SheepyLord 的 Claude.pmx 头部。脸、眉眼、耳朵及口腔并入 CloudeBody，沿颈部共边连接身体。形态键前 31 项保持原顺序和名称，原动作继续使用眨眼、眉形和口型。其余 12 项补充 PMX 表情。部分旧口型和视线已按新脸重新适配，变形幅度会与旧头不同。
+
+CloudeMarigold 使用 CloudeFace 及 CloudeFaceGlow。第二套 UV 的负 X 值标识新脸贴图区域，重新导入时请保留模型自带的 UV 和顶点色。
 
 ## 调节摆动
 
@@ -18,5 +24,5 @@
 
 ## 素材说明
 
-- 克劳德的 [原发与角色设计](../Assets/Models/Characters/Cloude/CloudeHairSource.txt) 和 [动作署名](../Assets/Models/Characters/Cloude/CloudeMotionCredits.txt) 随模型保留。角色设计及发片附非商业使用限制。
+- 克劳德的 [头部、原发与角色设计](../Assets/Models/Characters/Cloude/CloudeHairSource.txt) 和 [动作署名](../Assets/Models/Characters/Cloude/CloudeMotionCredits.txt) 随模型保留。角色设计、头部及发片附非商业使用限制。
 - 大肥鱼模型来自 Akazure / 银月风尘，原设参考 ZipZipPipe。[原文件说明](../Assets/Models/Characters/BigFish/BigFishSource.txt) 允许修改，列出商用、付费和内容限制。本次仅接入独立角色资源，未接入战斗场景或绑定格斗动作。用于具体内容、对外发布或另行分发前，请核对原作者的使用范围。

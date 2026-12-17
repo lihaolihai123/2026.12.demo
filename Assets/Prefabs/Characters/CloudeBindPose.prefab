@@ -6664,6 +6664,18 @@ SkinnedMeshRenderer:
   - 0
   - 0
   - 0
+  - 0
+  - 0
+  - 0
+  - 0
+  - 0
+  - 0
+  - 0
+  - 0
+  - 0
+  - 0
+  - 0
+  - 0
   m_RootBone: {fileID: 9152669137090290150}
   m_AABB:
     m_Center: {x: 0, y: 0, z: 0}

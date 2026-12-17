@@ -3,6 +3,8 @@ Shader "Characters/Cloude/Marigold"
  Properties
  {
   _Iris ("Amber iris", 2D) = "white" {}
+  [NoScaleOffset] _Face ("Claude face", 2D) = "white" {}
+  [NoScaleOffset] _FaceGlow ("Claude eye detail", 2D) = "black" {}
   _Ear ("Ear tint", 2D) = "white" {}
   [NoScaleOffset] _Stitch1 ("Embroidery / skirt", 2D) = "black" {}
   [NoScaleOffset] _Stitch2 ("Embroidery / gathered silk", 2D) = "black" {}
@@ -33,6 +35,8 @@ Shader "Characters/Cloude/Marigold"
    #pragma vertex vert
    #pragma fragment frag
    #pragma target 3.0
+   TEXTURE2D(_Face); SAMPLER(sampler_Face);
+   TEXTURE2D(_FaceGlow); SAMPLER(sampler_FaceGlow);
    TEXTURE2D(_Iris); SAMPLER(sampler_Iris);
    TEXTURE2D(_Ear); SAMPLER(sampler_Ear);
    TEXTURE2D(_Stitch1); SAMPLER(sampler_Stitch1);
@@ -87,7 +91,14 @@ Shader "Characters/Cloude/Marigold"
     half3 c=i.color;
     float2 du=ddx(i.uv), dv=ddy(i.uv);
     half embroidery=0;
-    if(id>2.5)
+    half3 eyeGlow=0;
+    // Negative UV1.x identifies the PMX head atlas. Keep garment and body shading intact.
+    if(id<-.5)
+    {
+     c=sourceColor(SAMPLE_TEXTURE2D_GRAD(_Face,sampler_Face,i.uv,du,dv).rgb);
+     eyeGlow=sourceColor(SAMPLE_TEXTURE2D_GRAD(_FaceGlow,sampler_FaceGlow,i.uv,du,dv).rgb);
+    }
+    else if(id>2.5)
     {
      half3 mask;
      if(id>4.5)mask=SAMPLE_TEXTURE2D_GRAD(_Stitch3,sampler_Stitch3,i.uv,du,dv).rgb;
@@ -118,6 +129,7 @@ Shader "Characters/Cloude/Marigold"
     half3 tint=lerp(warm,half3(.426,.354,.465),shade*1.27);
     half isSkin=(abs(tag-9.)<.1 && id<.5)?1:0;
     half isEye=(tag>9.5 || (id>.5 && id<1.5))?1:0;
+    isEye=max(isEye,saturate(max(eyeGlow.r,max(eyeGlow.g,eyeGlow.b))*5));
     half metal=(abs(tag-8.)<.1 && id<.5)?1:0;
     half silk=(abs(tag-7.)<.1 && id<.5)?1:0;
     tint=lerp(tint, half3(1.025,.985,.965),.28*isSkin+.80*isEye);
@@ -127,6 +139,8 @@ Shader "Characters/Cloude/Marigold"
     half3 gloss=lerp(half3(1,.906,.78),saturate(c*1.4+.16),.5);
     half3 lit=c*tint*(.879+.119*up)*_Key;
     lit+=spec*(.016+silk*.079+metal*.57+embroidery*.18)*gloss*(1-isEye);
+    if(id<-.5) lit=lerp(lit,c*half3(1.0,.978,.970)*_Key,.56*smoothstep(.12,.70,facing));
+    lit+=.18*eyeGlow;
     lit+=rim*_Rim*(half3(.76,.70,.59)+c*.26)*(1.-.67*isSkin-.82*isEye);
     #ifdef UNITY_COLORSPACE_GAMMA
      lit=LinearToSRGB(lit);

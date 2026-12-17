@@ -10,6 +10,26 @@ namespace Cd.Combat
         public readonly int Frames, First, Last, Damage, Stun;
         public readonly double Reach, Height, Step, Push;
 
+        // Only confirmed follow-ups use a shortened wind-up. Recovery remains unchanged.
+        public int LinkStartup => Id switch
+        {
+            MoveId.Normal => 6,
+            MoveId.Kick or MoveId.Heavy => 8,
+            MoveId.Roundhouse => 10,
+            MoveId.Ultimate => 9,
+            _ => First
+        };
+
+        // Online impact pause in 60 Hz ticks, separate from hit stun.
+        public int HitStopTicks(bool blocked) => Id switch
+        {
+            MoveId.Normal or MoveId.Kick => blocked ? 2 : 4,
+            MoveId.Heavy => blocked ? 3 : 5,
+            MoveId.Roundhouse => blocked ? 3 : 6,
+            MoveId.Ultimate => blocked ? 4 : 6,
+            _ => 0
+        };
+
         Strike(MoveId id, string clip, int frames, int first, int last, int damage, int stun,
             double reach, double height, double step, double push)
         {

@@ -37,6 +37,15 @@ namespace Cd.Duel
         public static InputFrame Spar(MatchSnapshot s)
         {
             var me=s.Rival;
+            if (me.CancelFrames == 7)
+            {
+                if (me.ComboHits >= 2 || me.Move == MoveId.Heavy)
+                    return me.Token >= 50 && s.RoundNumber > 1
+                        ? new InputFrame { UltimatePressed = true }
+                        : new InputFrame { RoundhousePressed = true };
+                return me.Move == MoveId.Normal ? new InputFrame { KickPressed = true }
+                    : new InputFrame { HeavyPressed = true };
+            }
             double dx=s.Player.X-me.X;
             int cycle=s.Frame%210;
             if (cycle<25) return default;

@@ -7,8 +7,10 @@ namespace Cd.Combat
     {
         MatchRules rules;
         Fighter player, rival;
-        int frame, round, remaining;
+        const int WinsRequired = 2;
+        int frame, round, remaining, playerWins, rivalWins;
         bool playerLeft;
+        double maxSeparation, arenaHalfWidth;
 
         public MatchSnapshot Snapshot { get; private set; }
         public event Action<CombatEvent> EventRaised;
@@ -16,31 +18,41 @@ namespace Cd.Combat
         public void StartMatch(MatchRules rules = null)
         {
             this.rules = rules ?? MatchRules.Default;
-            frame = round = 0;
-            BeginRound();
+            arenaHalfWidth = this.rules.ArenaHalfWidth;
+            maxSeparation = 2 * arenaHalfWidth;
+            frame = round = playerWins = rivalWins = 0;
+            BeginRound(0, 0);
         }
 
         public void StartRound()
         {
             if (Snapshot.Phase != MatchPhase.RoundEnded)
                 throw new InvalidOperationException("仅在小局结束后开启下一小局。");
-            BeginRound();
+            BeginRound(player.Level, rival.Level);
         }
 
-        void BeginRound()
+        void BeginRound(int playerLevel, int rivalLevel)
         {
             round++;
             remaining = rules.RoundFrames;
             playerLeft = true;
-            player = new Fighter(rules, rules.PlayerStartX, 1);
-            rival = new Fighter(rules, rules.RivalStartX, -1);
+            player = new Fighter(rules, rules.PlayerStartX, 1, playerLevel);
+            rival = new Fighter(rules, rules.RivalStartX, -1, rivalLevel);
+            ResolveBodies(player.X, rival.X);
             Publish(MatchPhase.Playing);
             EventRaised?.Invoke(new CombatEvent(CombatEventKind.RoundStarted, frame, round));
         }
 
         public void Pause()
         {
+            ClearBufferedAttacks();
             if (Snapshot.Phase == MatchPhase.Playing) Publish(MatchPhase.Paused);
+        }
+
+        public void ClearBufferedAttacks()
+        {
+            player?.ClearBufferedAttacks();
+            rival?.ClearBufferedAttacks();
         }
 
         public void Resume()
@@ -50,14 +62,30 @@ namespace Cd.Combat
 
         public void Tick(InputFrame input) => Tick(input, default);
 
+        // Online hit stop freezes the fighters while the round clock keeps running.
+        public void TickHitStop()
+        {
+            if (AdvanceClock()) Publish(MatchPhase.Playing);
+        }
+
+        bool AdvanceClock()
+        {
+            if (Snapshot.Phase != MatchPhase.Playing) return false;
+            frame++;
+            if (--remaining > 0) return true;
+            EndRound();
+            return false;
+        }
+
         public void Tick(InputFrame playerInput, InputFrame rivalInput)
         {
-            if (Snapshot.Phase != MatchPhase.Playing) return;
-            frame++;
-            if (--remaining == 0) { Finish(); return; }
+            if (!AdvanceClock()) return;
+            int levelA = player.Level, levelB = rival.Level;
             double x1 = player.X, x2 = rival.X;
             player.Advance(playerInput, rules);
             rival.Advance(rivalInput, rules);
+            player.FollowThrough(rival);
+            rival.FollowThrough(player);
             ResolveBodies(x1, x2);
             player.Orient(playerLeft ? 1 : -1, x1);
             rival.Orient(playerLeft ? -1 : 1, x2);
@@ -65,35 +93,110 @@ namespace Cd.Combat
             // Capture both contacts before recoil cancels either attack (including double KO).
             var a = player.Contact(rival);
             var b = rival.Contact(player);
+            bool interruptedA = b.HasValue && player.Charging;
+            bool interruptedB = a.HasValue && rival.Charging;
             var first = Resolve(a, player, rival, FighterId.Player, FighterId.Rival);
             var second = Resolve(b, rival, player, FighterId.Rival, FighterId.Player);
-            bool end = player.Hp <= 0 || rival.Hp <= 0;
-            Publish(end ? MatchPhase.RoundEnded : MatchPhase.Playing);
+            var progressA = Progress(FighterId.Player, player.Level > levelA, interruptedA);
+            var progressB = Progress(FighterId.Rival, rival.Level > levelB, interruptedB);
+            if (player.Hp == 0 || rival.Hp == 0)
+            {
+                EndRound(first, second, progressA, progressB);
+                return;
+            }
+            Publish(MatchPhase.Playing);
+            Notify(first, second, progressA, progressB);
+        }
+
+        CombatEvent? Progress(FighterId id, bool completed, bool interrupted)
+        {
+            if (!completed && !interrupted) return null;
+            return new CombatEvent(completed ? CombatEventKind.BreakthroughCompleted :
+                CombatEventKind.BreakthroughInterrupted, frame, round, id);
+        }
+
+        void Notify(CombatEvent? first, CombatEvent? second, CombatEvent? progressA, CombatEvent? progressB)
+        {
             if (first.HasValue) EventRaised?.Invoke(first.Value);
             if (second.HasValue) EventRaised?.Invoke(second.Value);
-            if (end) Finish();
+            if (progressA.HasValue) EventRaised?.Invoke(progressA.Value);
+            if (progressB.HasValue) EventRaised?.Invoke(progressB.Value);
         }
 
         CombatEvent? Resolve(Strike? hit, Fighter source, Fighter target, FighterId from, FighterId to)
         {
             if (!hit.HasValue) return null;
             double before = target.Hp;
-            var kind = target.Receive(hit.Value, source.X <= target.X ? 1 : -1, source.Powered);
-            source.Reward(hit.Value);
-            return new CombatEvent(kind, frame, round, from, to, before - target.Hp);
+            var kind = target.Receive(hit.Value, source.X <= target.X ? 1 : -1, source.Powered, source.DamagePercent);
+            int units = (int)Math.Round((before - target.Hp) * 100);
+            var chain = source.Confirm(hit.Value, kind, units);
+            return new CombatEvent(kind, frame, round, from, to, units / 100.0, hit.Value.Id,
+                chain.Hits, chain.DamageUnits);
         }
 
-        void Finish()
+        void EndRound(CombatEvent? first = null, CombatEvent? second = null,
+            CombatEvent? progressA = null, CombatEvent? progressB = null)
         {
-            Publish(MatchPhase.RoundEnded);
-            EventRaised?.Invoke(new CombatEvent(CombatEventKind.RoundEnded, frame, round));
+            if (player.Hp > rival.Hp) playerWins++;
+            else if (rival.Hp > player.Hp) rivalWins++;
+            bool final = playerWins >= WinsRequired || rivalWins >= WinsRequired;
+            Publish(final ? MatchPhase.MatchEnded : MatchPhase.RoundEnded);
+            var ended = new CombatEvent(CombatEventKind.RoundEnded, frame, round, Snapshot.RoundWinner);
+            var finished = new CombatEvent(CombatEventKind.MatchEnded, frame, round, Snapshot.RoundWinner);
+            Notify(first, second, progressA, progressB);
+            EventRaised?.Invoke(ended);
+            if (final) EventRaised?.Invoke(finished);
+        }
+
+        // A fixed camera needs absolute walls, even when both fighters are near the same edge.
+        public void SetVisibleHalfWidth(double halfWidth)
+        {
+            if (rules == null) throw new InvalidOperationException("请先开始对局。");
+            if (!double.IsFinite(halfWidth) || halfWidth < rules.MinSeparation / 2)
+                throw new ArgumentOutOfRangeException(nameof(halfWidth));
+            double wall = Math.Min(halfWidth, rules.ArenaHalfWidth);
+            if (wall == arenaHalfWidth) return;
+            arenaHalfWidth = wall;
+            if (Math.Abs(player.X) <= wall && Math.Abs(rival.X) <= wall) return;
+            ResolveBodies(player.X, rival.X);
+            Publish(Snapshot.Phase);
+        }
+
+        // A narrower viewport may require both positions to move inward together.
+        public void SetMaxSeparation(double distance)
+        {
+            if (rules == null) throw new InvalidOperationException("请先开始对局。");
+            if (!(distance >= rules.MinSeparation && double.IsFinite(distance)))
+                throw new ArgumentOutOfRangeException(nameof(distance));
+            double limit = Math.Min(distance, 2 * rules.ArenaHalfWidth);
+            if (limit == maxSeparation) return;
+            maxSeparation = limit;
+            if (Math.Abs(player.X - rival.X) <= limit) return;
+            LimitDistance(player.X, rival.X);
+            Publish(Snapshot.Phase);
+        }
+
+        void LimitDistance(double oldPlayer, double oldRival)
+        {
+            double gap = Math.Abs(player.X - rival.X);
+            if (gap <= maxSeparation) return;
+
+            // Cancel the excess retreat of each fighter without dragging a stationary opponent.
+            double sign = player.X < rival.X ? 1 : -1;
+            double a = Math.Max(0, sign * (oldPlayer - player.X));
+            double b = Math.Max(0, sign * (rival.X - oldRival));
+            double share = a + b > 0 ? a / (a + b) : .5;
+            double excess = gap - maxSeparation;
+            player.X += sign * excess * share;
+            rival.X -= sign * excess * (1 - share);
         }
 
         void ResolveBodies(double x1, double x2)
         {
-            double wall = rules.ArenaHalfWidth;
+            double wall = arenaHalfWidth;
             player.X = Math.Clamp(player.X, -wall, wall);
             rival.X = Math.Clamp(rival.X, -wall, wall);
+            LimitDistance(x1, x2);
             if (Math.Abs(player.Y - rival.Y) > 1.24)
             {
                 if (Math.Abs(player.X - rival.X) > 1e-6) playerLeft = player.X < rival.X;
@@ -117,6 +220,6 @@ namespace Cd.Combat
         }
 
         void Publish(MatchPhase phase) => Snapshot = new MatchSnapshot(phase, frame, round,
-            remaining, player.Snapshot(), rival.Snapshot());
+            remaining, player.Snapshot(), rival.Snapshot(), playerWins, rivalWins);
     }
 }

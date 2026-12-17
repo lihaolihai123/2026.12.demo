@@ -13,12 +13,14 @@ namespace Cd.Combat
         public readonly double Hp, Defense, Token;
         public readonly MoveId Move;
         public readonly int ActionFrame, Level;
+        public readonly int ComboHits, CancelFrames;
         public readonly double BreakthroughSeconds, SkillDCooldownSeconds, UltimateCooldownSeconds;
 
         public FighterSnapshot(double x, double y, int facing, FighterStateType state,
             double hp, double defense, double token, MoveId move = MoveId.None,
             int actionFrame = 0, int level = 0, double breakthroughSeconds = 0,
-            double skillDCooldownSeconds = 0, double ultimateCooldownSeconds = 0, int direction = 0)
+            double skillDCooldownSeconds = 0, double ultimateCooldownSeconds = 0, int direction = 0,
+            int comboHits = 0, int cancelFrames = 0)
         {
             X = x;
             Y = y;
@@ -30,6 +32,8 @@ namespace Cd.Combat
             Move = move;
             ActionFrame = actionFrame;
             Level = level;
+            ComboHits = comboHits;
+            CancelFrames = cancelFrames;
             BreakthroughSeconds = breakthroughSeconds;
             SkillDCooldownSeconds = skillDCooldownSeconds;
             UltimateCooldownSeconds = ultimateCooldownSeconds;
@@ -42,6 +46,9 @@ namespace Cd.Combat
         public readonly int Frame, RoundNumber, RemainingFrames;
         public readonly int PlayerWins, RivalWins;
         public readonly FighterSnapshot Player, Rival;
+        public bool IsRoundOver => Phase == MatchPhase.RoundEnded || Phase == MatchPhase.MatchEnded;
+        public FighterId RoundWinner => !IsRoundOver || Player.Hp == Rival.Hp ? FighterId.None :
+            Player.Hp > Rival.Hp ? FighterId.Player : FighterId.Rival;
         public double RemainingSeconds => RemainingFrames * MatchRules.StepSeconds;
 
         public MatchSnapshot(MatchPhase phase, int frame, int roundNumber, int remainingFrames,

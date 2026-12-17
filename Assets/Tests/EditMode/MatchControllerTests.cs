@@ -93,7 +93,7 @@ namespace Cd.Combat.Tests
         public void SimultaneousMovement_StopsSymmetricallyAtContact()
         {
             var s = Advance(120, Right, Left);
-            Assert.AreEqual(3.51, s.Rival.X - s.Player.X, Epsilon);
+            Assert.AreEqual(.76, s.Rival.X - s.Player.X, Epsilon);
             Assert.AreEqual(-s.Player.X, s.Rival.X, Epsilon);
             Assert.AreEqual(FighterStateType.Idle, s.Player.State);
             Assert.AreEqual(FighterStateType.Idle, s.Rival.State);
@@ -107,10 +107,10 @@ namespace Cd.Combat.Tests
             Assert.AreEqual(4.75, s.Rival.X, Epsilon);
             s = Advance(240, Right, Right);
             Assert.AreEqual(4.75, s.Rival.X, Epsilon);
-            Assert.AreEqual(4.75 - 3.51, s.Player.X, Epsilon);
+            Assert.AreEqual(4.75 - .76, s.Player.X, Epsilon);
             s = Advance(240, Left, Left);
             Assert.AreEqual(-4.75, s.Player.X, Epsilon);
-            Assert.AreEqual(-4.75 + 3.51, s.Rival.X, Epsilon);
+            Assert.AreEqual(-4.75 + .76, s.Rival.X, Epsilon);
         }
 
         [Test]
@@ -166,7 +166,8 @@ namespace Cd.Combat.Tests
         [Test]
         public void InvalidRulesAndPrematureRoundReset_AreRejected()
         {
-            Assert.Throws<ArgumentException>(() => new MatchRules(playerStartX: 2));
+            Assert.Throws<ArgumentException>(() => new MatchRules(playerStartX: 2, minSeparation: 3.51));
+            Assert.Throws<ArgumentException>(() => new MatchRules(playerStartX: -.37, rivalStartX: .38));
             Assert.Throws<ArgumentException>(() => new MatchRules(rivalStartX: double.NaN));
             Assert.Throws<ArgumentOutOfRangeException>(() => new MatchRules(moveSpeed: double.NaN));
             Assert.Throws<ArgumentOutOfRangeException>(() => new MatchRules(roundSeconds: 0));

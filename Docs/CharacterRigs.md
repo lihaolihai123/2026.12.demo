@@ -16,6 +16,19 @@ Cloude 与 CloudeBindPose 采用 SheepyLord 的 Claude.pmx 头部。脸、眉眼
 
 CloudeMarigold 使用 CloudeFace 及 CloudeFaceGlow。第二套 UV 的负 X 值标识新脸贴图区域，重新导入时请保留模型自带的 UV 和顶点色。
 
+## 裙下灯笼裤
+
+两件灯笼裤均为独立蒙皮网格。它们跟随腰、髋、腿部原有骨骼，单顶点至多四个权重。原有的裙摆惯性仍由 CharacterClothSway 控制。
+
+| 角色 | Unity 子物体 | 服装与材质 |
+| --- | --- | --- |
+| Cloude、CloudeBindPose | Lining | 金盏花款。奶油色蓬褶、金橙腰带、花结和金边荷叶裤口。沿用 CloudeMarigold，保留顶点色和第二套 UV |
+| BigFish | BigFishBloomers | 海浪款。靛蓝裤身、贝壳扣、鱼尾结、珠饰和白色扇贝边。BigFishBloomers 材质通过 Characters/Bloomers 读取顶点色，保留原袜和鞋 |
+
+Cloude 的旧咖色打底裤已替换。两份 Cloude FBX 均省略了被裤身完全覆盖的 3,216 个身体三角面，使用时请保持 Lining 开启。换成更短的衣物时，请从完整 Blender 工程重新导出。BigFish 的灯笼裤覆盖在原连裤袜外。
+
+检查单件时可在预制体副本上只显示对应的 Skinned Mesh Renderer。两件都使用骨骼蒙皮，未启用布料碰撞。深蹲、踢腿及交叉步时，Cloude 的裤脚内侧可能与腿接触。BigFish 的腰部与原裙内衬局部重叠。
+
 ## 调节摆动
 
 [CharacterClothSway](../Assets/code/Characters/CharacterClothSway.cs) 在 LateUpdate 给服饰骨叠加旋转。Strength 控制整体强度，Frequency Hz 控制回弹速度，Max Angle 限制单链的惯性转角。BigFish 的抬腿避让另限 30°。禁用组件会撤销附加旋转，保留动画本身的姿势。运行时替换骨架后调用 ResetMotion() 重新收集骨链。

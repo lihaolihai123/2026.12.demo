@@ -7,6 +7,11 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: BigFishBloomers
+    second: {fileID: 2100000, guid: 2c6f9a782d16e354988c9ab38a8e2b98, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: BigFish_Accessories
     second: {fileID: 2100000, guid: 2e5a1be26fd2c994c8ed215a72698a96, type: 2}
   - first:

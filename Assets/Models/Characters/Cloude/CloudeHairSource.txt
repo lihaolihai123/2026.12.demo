@@ -1,0 +1,15 @@
+克劳德 · 前后发来源
+
+角色设计由 ZipZipPipe 于 2026 年创作，原说明标注 CC BY-NC-SA 4.0。
+https://creativecommons.org/licenses/by-nc-sa/4.0/
+
+发片及纹理取自 SheepyLord 提供的 Claude 模型，原说明标注 CC BY-NC 4.0。
+https://creativecommons.org/licenses/by-nc/4.0/
+
+原说明所列参与者
+ChatGPT 6.2 Astra / Claude Mythos 5.2 / Hacker403 / SheepyLord / Yunrang
+https://space.bilibili.com/336041788
+https://steamcommunity.com/profiles/76561198282841113
+
+本项目沿用金盏花礼服工程中适配的前发和后发，包括局部 UV 修整及 4K 底色、法线和粗糙度贴图。Unity 版调整蒙皮权重，并将粗糙度转换为金属度贴图 Alpha 通道中的平滑度。
+保留非商业用途限制与原署名。以上说明适用于角色设计及所引发片和纹理，动作的来源与改动见同目录 CloudeMotionCredits.txt。

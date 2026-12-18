@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Fusion;
 using UnityEngine;
 using Fusion.Sockets;
+using Cd.Combat;
 
 namespace ArenaDemo.Networking
 {
@@ -19,6 +20,28 @@ namespace ArenaDemo.Networking
         private NetworkButtons buttons;
         private NetworkButtons pressedSinceLastInput;
         private bool callbacksRegistered;
+        private LocalDuelInput duelKeys;
+        private DuelAttackStream attacks;
+        private int duelRound;
+        private bool clearAttacks;
+
+        internal void BeginDuelRound(int round)
+        {
+            ClearInput();
+            duelRound = round;
+            attacks = default;
+            clearAttacks = false;
+        }
+
+        internal void SampleDuel(InputFrame keys, bool rematch)
+        {
+            duelKeys.Sample(keys);
+            SetMove(new Vector2(keys.Horizontal, 0));
+            SetButton(FightButton.Crouch, keys.Crouch);
+            SetButton(FightButton.Guard, keys.Guard);
+            SetButton(FightButton.Breakthrough, keys.BreakthroughHeld);
+            SetButton(FightButton.Rematch, rematch);
+        }
 
         /// <summary>由后续 InputAdapter 每帧更新；Fusion 在网络 Tick 取样并发送。</summary>
         public void SetMove(Vector2 value)
@@ -44,7 +67,19 @@ namespace ArenaDemo.Networking
 
         private void OnEnable() => Register();
 
-        private void OnDisable() => Unregister();
+        public void ClearInput()
+        {
+            move = default;
+            buttons = pressedSinceLastInput = default;
+            duelKeys = default;
+            clearAttacks = duelRound != 0;
+        }
+
+        private void OnDisable()
+        {
+            Unregister();
+            ClearInput();
+        }
 
         private void Register()
         {
@@ -69,11 +104,17 @@ namespace ArenaDemo.Networking
             if (inputRunner != runner)
                 return;
 
+            var keys = duelKeys.Take();
+            keys.ClearAttackBuffer = clearAttacks;
+            clearAttacks = false;
+            if (keys.JumpPressed) pressedSinceLastInput.Set(FightButton.Jump, true);
             input.Set(new FightingInputFrame
             {
                 Move = move,
                 Buttons = buttons,
-                Pressed = pressedSinceLastInput
+                Pressed = pressedSinceLastInput,
+                DuelRound = duelRound,
+                AttackHistory = duelRound != 0 ? attacks.Write(keys) : 0
             });
             pressedSinceLastInput = default;
         }
@@ -84,7 +125,12 @@ namespace ArenaDemo.Networking
         public void OnPlayerJoined(NetworkRunner r, PlayerRef player) { }
         public void OnPlayerLeft(NetworkRunner r, PlayerRef player) { }
         public void OnInputMissing(NetworkRunner r, PlayerRef player, NetworkInput input) { }
-        public void OnShutdown(NetworkRunner r, ShutdownReason shutdownReason) { }
+        public event Action<ShutdownReason> Shutdown;
+        public void OnShutdown(NetworkRunner r, ShutdownReason shutdownReason)
+        {
+            ClearInput();
+            Shutdown?.Invoke(shutdownReason);
+        }
         public void OnConnectedToServer(NetworkRunner r) { }
         public void OnDisconnectedFromServer(NetworkRunner r, NetDisconnectReason reason) { }
         public void OnConnectRequest(NetworkRunner r, NetworkRunnerCallbackArgs.ConnectRequest request, byte[] token) { }

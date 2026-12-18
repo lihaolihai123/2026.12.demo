@@ -1,0 +1,103 @@
+# 克劳德 · 镜像对决
+
+在 Unity 6000.3.30f1 打开 [CloudeDuel.unity](../Assets/Scenes/CloudeDuel.unity)，点击 Play，再点一下 Game 窗口。主相机上的 Cloude Duel 在运行时生成两名角色。场景使用 Input System，默认本地双人。
+
+主相机的 Orthographic Size 固定为 1.81，镜头保持在场地中央，命中和格挡时保留短暂震动。单人走动时，未操作的对手和脚下光圈保持原位。场地左右边界按窗口宽度调整，每侧预留 0.70 米，最远距中心 3.25 米。角色退到边界时停步，对手仍可自由靠近。
+
+在 Game 窗口可直接预览 `Main Camera → Neon Street` 的[街景背景](../Assets/Art/Stages/NeonStreet.png)。要换图，在 [NeonStreet.mat](../Assets/Art/Stages/NeonStreet.mat) 的 Stage Image 槽中选择新贴图。背景按原比例铺满窗口，宽屏会裁掉部分上下画面，窄屏会裁掉左右两侧。建议让路面占图片底部约三分之一，以便角色站在路面上。
+
+按 **Tab** 切换 P2 与电脑陪练，切换时重开。小局结算后按 **N** 进入下一局。按 **R** 重开整场，清空比分和突破等级。**F1** 或 **Esc** 打开按键表并暂停，再按一次继续。
+
+| 操作 | P1 | P2 |
+|---|---|---|
+| 左右移动 | A / D | ← / → |
+| 跳跃 / 下蹲 | W / S | ↑ / ↓ |
+| 按住格挡 | H | 0 |
+| 刺拳 / 正踢 | J / K | 1 / 2 |
+| 重直拳 / 回旋踢 | U / I | 4 / 5 |
+| 脉冲 | 空格 | 3 |
+| 突破 | 按住 E | 按住 Enter |
+
+双方都使用克劳德原色。通过血条和脚下光圈区分玩家，金色为 P1，蓝色为 P2。
+
+P2 既可用键盘上排数字，也可用小键盘。跳过对手可换边，方向键始终对应屏幕方向。攻击需要地面单次按下，先松开格挡。下蹲可避开高拳，正踢能命中蹲姿。
+
+### 混合连招
+
+靠近对手，用 J 刺拳或 K 正踢起手。命中后，能量条旁会短暂出现「可追击」。看到提示就按下一招，也可在命中前最多 8 帧按下。衔接窗口为命中后 12 个战斗帧，打击停顿不消耗窗口。连续两个 J 要松开再按。
+
+本地和联机模式都会依次保留最多两次追击输入，每次按键单独计时。挥空、被挡和终结招都会清除提前输入的追击。收招最后 6 帧（约 100 毫秒）可以预按下一次独立攻击，恢复后才会出招。按住格挡、暂停或窗口失去焦点会清空预存输入。
+
+| 推荐路线 | 本地 P2 对应按键 | 未突破伤害 |
+|---|---|---:|
+| J → J → U | 1 → 1 → 4 | 74.5 |
+| J → K → I | 1 → 2 → 5 | 92.1 |
+| K → J → U | 2 → 1 → 4 | 84.5 |
+| J → U → I | 1 → 4 → 5 | 99.75 |
+| J → J → K → I | 1 → 1 → 2 → 5 | 99 |
+| J → K → U → 空格 | 1 → 2 → 4 → 3 | 118.75 |
+
+U 可将地面对手短暂打起，试试 U → I 或 K → U → 空格。非终结招命中后，能量达到 50 即可接脉冲。I、脉冲、J J U 和 K J U 的最后一拳，以及任何第四击都需要完整收招。每段伤害倍率依次为 100%、85%、70%、55%。没有命中、被挡或自己被打中就会断连。
+
+联机时两人都用 P1 按键，房主统一计算段数和累计伤害。详见[联网说明](../Assets/code/Networking/README.md)。
+
+### 试玩规则
+
+- 先赢两局获胜。每局 100 秒，300 HP。血量归零或时间结束时按剩余生命比较，平血或同时倒下不计分，继续加赛。每局恢复生命、能量和防御，重置计时、位置和未完成的突破进度。两人同帧出招可相互命中。
+- 血条下方绿色分段条是防御。挡住普通拳脚消耗 25 点防御，挡住脉冲消耗 60 点。格挡承受 6% 的伤害。破防后硬直 72 帧，防御值为零时无法格挡。停止成功格挡一段时间后自动回防。
+- 开局 50 能量。普通拳腿命中或被格挡回复 13，挥空不回复。消耗 50 释放中距离脉冲，利用重直拳动作发出。
+- 能量满 100 后可原地蓄力 3 秒。松开保留进度，蓄力中受击保留 90%。完成后消耗 50 能量，伤害提高 20%，脚下光圈变亮。每人每场限一次，后续小局保留加成。
+- 陪练采用本地定时策略，会靠近、出招和防御。它与玩家共用一套命中、能量和受击规则。
+
+### 编辑战斗界面
+
+双击 [BattleHUD.prefab](../Assets/Prefabs/UI/BattleHUD.prefab) 可编辑整套 UGUI。也可在场景的 Hierarchy 展开 `BattleHUD`，直接在 Game 视图预览。根节点使用 Screen Space Overlay 和 Canvas Scaler，设计分辨率为 1920 × 1080。
+
+| 预制体节点 | 用途 |
+|---|---|
+| `P1`、`P2` → `Portrait` → `Crop` → `Cloude` | 在 Image 的 Source Image 更换头像。右边的父节点已镜像 |
+| `P1`、`P2` → `Vitals` | 选手名、血条、扣血残影、六段防御槽 |
+| `P1`、`P2` → `Super` | 五段能量槽、百分比、脉冲与突破状态 |
+| `P1`、`P2` → `Move feedback`、`Hit streak` | 最近招式、命中结果、连续命中数和伤害 |
+| `Clock`、`Match mode` | 倒计时、对战模式和快捷键 |
+| `Battle FX` | 命中、格挡、脉冲及突破进度 |
+| `Round intro`、`Pause`、`Result` | 开场、暂停按键表和结算 |
+
+条形和斜框使用 Image 加 [DuelShape](../Assets/Scripts/Unity/DuelShape.cs)。在 Image 调顶部颜色，在 Duel Shape 调底色、左右斜度、分段数、间距和填充量。预览隐藏面板时，临时启用对象或将 Canvas Group 的 Alpha 改为 1，查看后恢复。运行时 [DuelHud](../Assets/Scripts/Unity/DuelHud.cs) 根据战斗状态更新数值。根节点的 Left、Right 字段保存组件引用，替换整个节点后需重新绑定。默认文字在运行时优先使用系统 Impact 和微软雅黑，若在 Text 中另选字体则保留该选择。
+
+连续命中按相邻两次直接命中间隔不超过 1.1 秒统计，受到反击或攻击被挡会中断。HITS 和 DMG 只用于显示，不影响硬直和伤害。开场字样最多持续一秒，不锁定操作，打中时立即收起。
+
+两侧共用一张[原创头像](../Assets/Art/UI/Battle/Cloude.png)，使用内置图像生成工具生成，仅用于界面。生成提示词如下。
+
+> Create an original 1:1 square illustrated avatar asset for a polished anime fighting game HUD. Extreme closeup of the determined face of an adult female AI duel champion looking toward the right. Her vivid amber and honey-gold eyes with catchlights are the strong focal point, sharply angled lively brows, subtle confident smirk, sweeping burnt orange and copper bangs with creamy light reflections, tiny ivory starburst flower hair clip at the left edge. Three-quarter face turned slightly to the right in dynamic perspective. Both eyes visible. Eyes on horizontal midline, face occupies 95 percent of the image, crop top of head and chin, no torso. Clean cel-shaded Japanese arcade key art, sharp dark ink lines, rich warm saturated tones, peach skin, strong turquoise rim lighting at left, tiny sliver of dark teal background behind hair. Perfect legibility at thumbnail size. Edge-to-edge full bleed. Just the illustration. No text, no letters, no borders, no graphics, no UI, no logo, no watermark.
+
+
+### 调试与扩展
+
+[MatchController](../Assets/Scripts/Combat/MatchController.cs) 每次推进一个逻辑帧。两人先检查接触，再结算伤害。默认规则与对战场景的最小间距均为 0.76 米，场景单独配置初始站位、边界和速度。逻辑层不依赖 Unity。
+
+本地和联机使用同一份 [LocalAttackTiming](../Assets/Scripts/Combat/LocalAttackTiming.cs) 调整前摇和收招。下表按每秒 60 个战斗帧计算，按键进入攻击的当帧为第 1 帧。首次判定指对手已在攻击范围内时最早能命中的一帧。格挡时打击停顿统一为 1 帧。
+
+| 招式 | 起手首次判定 | 追击首次判定 | 挥空总帧 | 命中停顿 |
+|---|---:|---:|---:|---:|
+| J 刺拳 | 5 | 4 | 16 | 1 |
+| K 正踢 | 8 | 5 | 23 | 2 |
+| U 重直拳 | 10 | 6 | 26 | 2 |
+| I 回旋踢 | 14 | 7 | 35 | 3 |
+| 空格 脉冲 | 10 | 6 | 30 | 3 |
+
+下表是 [Strike](../Assets/Scripts/Contracts/Strike.cs) 的原始动画和判定帧。第一帧对应片段时间 0。两种模式都加速采样前摇和收招，命中区间逐帧播放。打开 Game 视图 Gizmos，勾选 Main Camera 上的 Show Boxes，绿色是受击区，红色是当前攻击区。
+
+| 招式 | 动作 | 总帧 | 命中帧 | 基础伤害 |
+|---|---|---:|---:|---:|
+| 刺拳 | Jab | 29 | 11–14 | 24 |
+| 正踢 | FrontKick | 43 | 19–24 | 34 |
+| 重直拳 | Cross | 49 | 17–21 | 43 |
+| 回旋踢 | Roundhouse | 65 | 28–34 | 56 |
+| 脉冲 | Cross | 49 | 18–24 | 65 |
+
+[CloudeView](../Assets/Scripts/Unity/CloudeView.cs) 直接按战斗帧采样预制体控制器内的动画，格挡和下蹲保持中段。当前缺少专用受击、倒地和胜利片段，受击使用脊柱后仰和击退，倒地使用蹲姿配合根节点旋转。两名角色直接使用原版预制体和材质。后续换模型需验证骨架、动作映射和命中距离。
+
+在 Test Runner 的 EditMode 下运行 Cd.Combat.EditMode.Tests。还需在 Game 视图验证换边后左右拳脚贴合、多人键盘同时按键和连续重开。
+
+动作数据出处及改编记录见 [CloudeMotionCredits.txt](../Assets/Models/Characters/Cloude/CloudeMotionCredits.txt)。

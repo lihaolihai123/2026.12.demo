@@ -33,7 +33,6 @@ namespace Cd.Duel
         void Awake()
         {
             lens=GetComponent<Camera>();
-            lens.orthographic=true;
             networkMovement |= System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-duelOnline") >= 0;
             one=new CloudeView(fighter,"P1 · Cloude");
             two=new CloudeView(fighter,"P2 · Cloude");
@@ -241,6 +240,12 @@ namespace Cd.Duel
             one.Apply(a,b,finish);
             two.Apply(b,a,finish);
             ApplyCameraShake(dt);
+            if (!lens.orthographic)
+            {
+                // Match the duel width at the fighters' plane, including narrow online windows.
+                float depth = Vector3.Dot(new Vector3(0, 1.4f, 0) - transform.position, transform.forward);
+                lens.fieldOfView = 2f * Mathf.Atan2(lens.orthographicSize, depth) * Mathf.Rad2Deg;
+            }
             stageData.SetVector("_Feet",new Vector4((float)a.X,(float)a.Y,(float)b.X,(float)b.Y));
             stageData.SetVector("_RingStrength",new Vector4(1+a.Level,1+b.Level,0,0));
             backdrop.SetPropertyBlock(stageData);

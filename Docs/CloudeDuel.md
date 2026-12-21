@@ -2,9 +2,26 @@
 
 在 Unity 6000.3.30f1 打开 [CloudeDuel.unity](../Assets/Scenes/CloudeDuel.unity)，点击 Play，再点一下 Game 窗口。主相机上的 Cloude Duel 在运行时生成两名角色。场景使用 Input System，默认本地双人。
 
-主相机的 Orthographic Size 固定为 1.81，镜头保持在场地中央，命中和格挡时保留短暂震动。单人走动时，未操作的对手和脚下光圈保持原位。场地左右边界按窗口宽度调整，每侧预留 0.70 米，最远距中心 3.25 米。角色退到边界时停步，对手仍可自由靠近。
+## 切换对战场景
+
+在 Unity 的 Project 窗口进入 `Assets/Scenes`，双击下表中的场景，点击 Play 后再点一下 Game 窗口。换场地前先停止播放。角色在开始播放时生成。
+
+| 场地 | 场景文件 |
+|---|---|
+| 街景（默认） | [CloudeDuel.unity](../Assets/Scenes/CloudeDuel.unity) |
+| 神社庭院 | [SunsetShrine.unity](../Assets/Scenes/SunsetShrine.unity) |
+| 赛博竞技场 | [CyberSakura.unity](../Assets/Scenes/CyberSakura.unity) |
+| 罗马斗兽场 | [RomanColosseum.unity](../Assets/Scenes/RomanColosseum.unity) |
+
+三个 3D 场地沿用原有横向格斗规则和操作，使用透视相机。模型、贴图、材质和场地预制体放在 [Assets/Art/Arenas](../Assets/Art/Arenas) 的同名文件夹内。神社的飘落花瓣由 `FallingSakura.anim` 控制。赛博场地的 `Rear Deck` 和斗兽场的 `Stand Base` 用于遮住模型空隙，可以在对应场地预制体下单独关闭。游戏内和联机启动器暂未提供选图菜单。
+
+## 原版街景
+
+本地对战时，街景主相机的 Orthographic Size 固定为 1.81，镜头保持在场地中央，命中和格挡时保留短暂震动。单人走动时，未操作的对手和脚下光圈保持原位。场地左右边界按窗口宽度调整，每侧预留 0.70 米，最远距中心 3.25 米。角色退到边界时停步，对手仍可自由靠近。
 
 在 Game 窗口可直接预览 `Main Camera → Neon Street` 的[街景背景](../Assets/Art/Stages/NeonStreet.png)。要换图，在 [NeonStreet.mat](../Assets/Art/Stages/NeonStreet.mat) 的 Stage Image 槽中选择新贴图。背景按原比例铺满窗口，宽屏会裁掉部分上下画面，窄屏会裁掉左右两侧。建议让路面占图片底部约三分之一，以便角色站在路面上。
+
+## 对战操作
 
 按 **Tab** 切换 P2 与电脑陪练，切换时重开。小局结算后按 **N** 进入下一局。按 **R** 重开整场，清空比分和突破等级。**F1** 或 **Esc** 打开按键表并暂停，再按一次继续。
 

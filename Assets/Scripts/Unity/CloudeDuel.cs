@@ -9,6 +9,7 @@ namespace Cd.Duel
     public sealed class CloudeDuel : MonoBehaviour
     {
         [SerializeField] GameObject fighter;
+        [SerializeField] GameObject rivalFighter;
         [SerializeField] MeshRenderer backdrop;
         [SerializeField] bool cpu;
         [SerializeField] bool networkMovement;
@@ -27,16 +28,36 @@ namespace Cd.Duel
         const float EdgeMargin = .70f;
         float stop,finish,shake;
         bool help;
+        bool initialized;
 
         public MatchSnapshot State => networkMovement ? networkState : match.Snapshot;
 
         void Awake()
         {
+            if (!enabled) return;
+            Initialize();
+        }
+
+        /// <summary>Allows the Plan V1 scene to opt into the proven legacy Fusion path.</summary>
+        internal void StartLegacyNetwork()
+        {
+            networkMovement = true;
+            enabled = true;
+            Initialize();
+        }
+
+        void Initialize()
+        {
+            if (initialized) return;
+            initialized = true;
             lens=GetComponent<Camera>();
             lens.orthographic=true;
             networkMovement |= System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-duelOnline") >= 0;
-            one=new CloudeView(fighter,"P1 · Cloude");
-            two=new CloudeView(fighter,"P2 · Cloude");
+            if (!rivalFighter) rivalFighter=fighter;
+            var sharedAnimations=fighter.GetComponentInChildren<Animator>()?.runtimeAnimatorController;
+            if (!sharedAnimations) sharedAnimations=rivalFighter.GetComponentInChildren<Animator>()?.runtimeAnimatorController;
+            one=new CloudeView(fighter,"P1",sharedAnimations);
+            two=new CloudeView(rivalFighter,"P2",sharedAnimations);
             stageData=new MaterialPropertyBlock();
             sound=gameObject.AddComponent<AudioSource>();
             hit=ImpactSound(false);

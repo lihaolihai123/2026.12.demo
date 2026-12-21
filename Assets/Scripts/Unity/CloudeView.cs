@@ -17,12 +17,16 @@ namespace Cd.Duel
         MoveId lastMove;
         int lastFrame;
 
-        public CloudeView(GameObject prefab, string playerName)
+        public CloudeView(GameObject prefab, string playerName, RuntimeAnimatorController sharedAnimations = null)
         {
             root=new GameObject(playerName).transform;
             model=Object.Instantiate(prefab,root);
-            var animator=model.GetComponent<Animator>();
-            foreach (var clip in animator.runtimeAnimatorController.animationClips) clips[clip.name]=clip;
+            var animator=model.GetComponentInChildren<Animator>();
+            if (!animator) throw new System.InvalidOperationException($"Character prefab '{prefab.name}' has no Animator.");
+            var controller=animator.runtimeAnimatorController ? animator.runtimeAnimatorController : sharedAnimations;
+            if (!controller) throw new System.InvalidOperationException($"Character prefab '{prefab.name}' has no animation controller or shared controller.");
+            animator.runtimeAnimatorController=controller;
+            foreach (var clip in controller.animationClips) clips[clip.name]=clip;
             // Sample the authored clips directly. Animator transitions must not advance during hit stop.
             animator.enabled=false;
             foreach (var t in model.GetComponentsInChildren<Transform>())
@@ -30,6 +34,8 @@ namespace Cd.Duel
                 if (t.name=="Spine") spine=t;
                 if (t.name=="Hips") hips=t;
             }
+            if (!spine || !hips)
+                throw new System.InvalidOperationException($"Character prefab '{prefab.name}' must contain Spine and Hips bones for the shared combat rig.");
             foreach (var skin in model.GetComponentsInChildren<SkinnedMeshRenderer>())
                 skin.updateWhenOffscreen=true;
             bones=hips.GetComponentsInChildren<Transform>();
@@ -62,7 +68,9 @@ namespace Cd.Duel
                     step=Mathf.SmoothStep(0,Mathf.Min(room,(float)m.Step),t);
                     break;
                 case HitStun:
-                    sample=2; lean=26*Mathf.Pow(1-Mathf.Clamp01(frame/17f),2); break;
+                    // The imported Cloude set has no dedicated Hit clip; hold Ready and
+                    // animate the spine recoil over the simulator's 12-frame hit state.
+                    sample=0; lean=38*Mathf.Pow(1-Mathf.Clamp01(frame/11f),2); break;
                 case Breakthrough:
                     clip="Guard"; sample=19; break;
                 case Dead:

@@ -31,7 +31,7 @@ namespace Cd.Duel
                 trail.Fill(1);
             }
 
-            internal void Show(FighterSnapshot f, float dt)
+            internal void Show(FighterSnapshot f, float dt, float healthMaximum)
             {
                 int hp = Mathf.CeilToInt((float)f.Hp);
                 if (lastHp != hp) health.text = (lastHp = hp).ToString();
@@ -47,7 +47,7 @@ namespace Cd.Duel
                     ready.color = canFollow ? new Color32(255,211,80,255) :
                         value >= 50 || f.Level > 0 ? accent : Color.white;
                 }
-                life.Fill((float)f.Hp / (float)MatchRules.Default.InitialHp);
+                life.Fill((float)f.Hp / Mathf.Max(1, healthMaximum));
                 if (contactTime < .86f) trail.Fill(Mathf.MoveTowards(trail.amount, life.amount, dt * .48f));
                 defense.Fill((float)f.Defense / (float)MatchRules.Default.InitialDefense);
                 energy.Fill(value / 100f);
@@ -57,6 +57,8 @@ namespace Cd.Duel
         }
 
         public Side left, right;
+        [HideInInspector] public float healthMaximum = 300f;
+        [HideInInspector] public float pulseLength = 1.56f;
         public Text timer, mode, result, winner, roundTitle, replay;
         public GameObject instructions, victory;
         public CanvasGroup intro;
@@ -143,13 +145,14 @@ namespace Cd.Duel
                 side.breakthrough.anchoredPosition = Project(camera, new Vector3((float)f.X, 1.74f, 0));
                 side.charge.Fill((float)f.BreakthroughSeconds / 3);
             }
-            bool beam = f.Move == MoveId.Ultimate && f.ActionFrame >= 12 && f.ActionFrame < 35;
+            bool beam = f.State == FighterStateType.Attack && f.Move == MoveId.Ultimate &&
+                f.ActionFrame >= 12 && f.ActionFrame < 35;
             side.pulse.alpha = beam ? Mathf.InverseLerp(35, 22, f.ActionFrame) : 0;
             if (beam)
             {
                 var p = (RectTransform)side.pulse.transform;
                 p.anchoredPosition = Project(camera, new Vector3((float)f.X + f.Facing*.48f, 1.16f, 0));
-                float length = 1.56f * canvasRect.rect.height / (2*camera.orthographicSize);
+                float length = pulseLength * canvasRect.rect.height / (2*camera.orthographicSize);
                 p.localScale = new Vector3(f.Facing * Mathf.InverseLerp(12,18,f.ActionFrame) * length/500, 1, 1);
             }
             float t = Mathf.Clamp01((1.1f - side.contactTime) / .34f);
@@ -191,8 +194,8 @@ namespace Cd.Duel
                 intro.alpha = Mathf.Clamp01(Mathf.Min(introTime * 9, (1 - introTime) * 4));
                 intro.transform.localScale = Vector3.one * (1 + .28f * Mathf.Pow(1 - introTime, 14));
             }
-            left.Show(state.Player, dt);
-            right.Show(state.Rival, dt);
+            left.Show(state.Player, dt, healthMaximum);
+            right.Show(state.Rival, dt, healthMaximum);
             Effects(camera, left, state.Player);
             Effects(camera, right, state.Rival);
             int sec = Mathf.CeilToInt((float)state.RemainingSeconds);
@@ -226,4 +229,6 @@ namespace Cd.Duel
         }
     }
 }
+
+
 

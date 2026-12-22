@@ -1,0 +1,291 @@
+using System;
+using System.Collections;
+using System.Text.RegularExpressions;
+using ArenaDemo.Networking;
+using Cd.Combat;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
+using UnityEngine.UI;
+using static Cd.Duel.MenuCanvas;
+
+namespace Cd.Duel
+{
+    [DefaultExecutionOrder(-150)]
+    public sealed partial class DuelMenu : MonoBehaviour
+    {
+        public static DuelMenu Instance { get; private set; }
+        public Texture2D titleArt, heroArt, versusArt, plazaArt, fishArt, storyArt;
+        public Texture2D[] maps, faces;
+        public Camera menuCamera;
+        [SerializeField] AudioClip menuMusic;
+        DuelMusic music;
+        [SerializeField] DuelSoundBank sounds;
+        AudioSource preview;
+        static readonly string[] Scenes = { "CloudeDuel", "SunsetShrine", "CyberSakura", "RomanColosseum" };
+        static readonly string[] MapNames = { "霓虹街景", "神社庭院", "赛博竞技场", "罗马斗兽场" };
+        static readonly string[] Names = { "克劳德", "大肥鱼" };
+        enum Page { Title, Home, Friends, Connecting, Plaza, Select, Stage, Standby, Battle, Pause, Results, Options, Keys, Confirm, Story }
+        Page page, previous, optionsBack;
+        MenuCanvas ui;
+        DuelRoom room;
+        internal CloudeDuel Battle { get; private set; }
+        DuelMovement Table => room && room.Live ? room.Table : null;
+        bool Online => room != null;
+        bool InRoom => Table && room.Seated;
+        int Seat => Online && !room.Host ? 1 : 0;
+        internal bool Cpu, OnlineBattle;
+        internal int[] Picks { get; } = new[] { 1, 0 };
+        int map, seat, locked, menuIndex, pauseIndex, featured, storyIndex;
+        int lastRevision;
+        bool ranked;
+        int ratingBefore, ratingAfter;
+        const string PracticeKey = "Duel.PracticeRating";
+        bool refresh, localLoad, loading, leaving, active, focusCode, wasConnected;
+        float connectingSince, shownAt, loadProgress;
+        string invite = "", message = "", stageName = "";
+        DuelMovement.RoomFrame snapshot;
+        Text status, codeText;
+        RawImage loadBar;
+        bool HasBattle => Battle != null;
+        internal bool BlocksInput => page != Page.Battle || !active || leaving;
+
+        void Awake()
+        {
+            Instance = this;
+            ui = new MenuCanvas(transform);
+            music = gameObject.AddComponent<DuelMusic>();
+            preview = gameObject.AddComponent<AudioSource>();
+            preview.playOnAwake = false;
+            Application.runInBackground = true;
+            Show(Page.Title);
+            Render();
+        }
+        void OnDestroy()
+        {
+            if (typing != null) typing.onTextInput -= TypeCode;
+            if (Instance == this) Instance = null;
+            if (room) room.Close();
+            ui?.Dispose();
+        }
+        void Show(Page target, string hint = "")
+        {
+            page = target; refresh = true; message = hint; shownAt = Time.unscaledTime;
+            focusCode = false;
+            if (HasBattle) Battle.MenuBlocksInput = BlocksInput;
+            if (active && HasBattle)
+                music.Play(Battle.BattleMusic, target == Page.Battle ? .64f : .25f);
+            else
+                music.Play(menuMusic, target == Page.Story ? .3f : .42f);
+        }
+        void Update()
+        {
+            WatchKeyboard();
+            if (leaving) return;
+            if (room) SyncRoom();
+            var k = Keyboard.current;
+            if (k != null && !refresh) HandleKeys(k);
+            if (page == Page.Plaza && Table) UpdatePlaza(k);
+            if (page == Page.Standby && loadBar)
+            {
+                loadBar.rectTransform.sizeDelta = new Vector2(Mathf.Max(1, loadProgress * 460), 7);
+                if (status) status.text = loadProgress < 1 ? "加载场地   " + Mathf.RoundToInt(loadProgress * 100) + "%" :
+                    Online && snapshot.Loaded != 3 ? "等待对方加载完成" : "双方就绪  ·  即将开战";
+            }
+            if (active && HasBattle && page == Page.Battle && Battle.State.Phase == MatchPhase.MatchEnded && Battle.Finish > .8f)
+            {
+                if (ranked)
+                {
+                    ratingBefore = PlayerPrefs.GetInt(PracticeKey, 1000);
+                    ratingAfter = Mathf.Max(0, ratingBefore + (Battle.State.PlayerWins > Battle.State.RivalWins ? 20 : -20));
+                    PlayerPrefs.SetInt(PracticeKey, ratingAfter); PlayerPrefs.Save();
+                }
+                Show(Page.Results);
+            }
+            if (Online && active && HasBattle && page == Page.Results && Battle.State.Phase == MatchPhase.Playing)
+                Show(Page.Battle);
+            if (refresh) Render();
+        }
+
+        void StartLocal(bool cpu)
+        {
+            ranked = false; Cpu = cpu; seat = locked = 0; map = Mathf.Clamp(map, 0, 3); Show(Page.Select);
+        }
+        internal void ConfigureBattle(CloudeDuel duel)
+        {
+            Battle = duel; duel.MenuBlocksInput = true;
+            if (OnlineBattle && !leaving && room && room.Session) room.Session.Attach(duel);
+        }
+        void EnterBattle()
+        {
+            if (!Battle || active) return;
+            active = true; menuCamera.enabled = false; Show(Page.Battle);
+            Debug.Log("[RoomUI] battle " + stageName + " " + Names[Picks[0]] + " vs " + Names[Picks[1]]);
+        }
+        void StartLoad()
+        {
+            if (loading || HasBattle || leaving) return;
+            OnlineBattle = Online; localLoad = !Online; stageName = Scenes[map]; loadProgress = 0;
+            Show(Page.Standby);
+            StartCoroutine(LoadStage());
+        }
+        IEnumerator LoadStage()
+        {
+            loading = true;
+            int revision = snapshot.Revision;
+            var op = SceneManager.LoadSceneAsync(stageName, LoadSceneMode.Additive);
+            while (!op.isDone) { loadProgress = op.progress; yield return null; }
+            var stage = SceneManager.GetSceneByName(stageName);
+            if (!leaving && stage.isLoaded) SceneManager.SetActiveScene(stage);
+            loadProgress = 1;
+            float until = shownAt + (localLoad ? 1.65f : .65f);
+            while (!leaving && Time.unscaledTime < until) yield return null;
+            loading = false;
+            if (leaving) yield break;
+            if (!Battle) { Leave(Page.Home, "场景加载失败，请检查构建列表。"); yield break; }
+            if (localLoad) EnterBattle();
+            else if (Table && snapshot.Revision == revision) Table.Send(RoomOp.Loaded);
+        }
+
+        void Connect(bool plaza, bool host)
+        {
+            if (room || leaving) return;
+            string token = Guid.NewGuid().ToString("N").Substring(0, 10);
+            if (!host && !plaza)
+            {
+                var match = Regex.Match(invite.Trim().ToLowerInvariant(), @"^cn-([a-f0-9]{10})$");
+                if (!match.Success) { Show(Page.Friends, "请输入 CN- 开头、后接 10 位编号的中国区房间码。"); focusCode = true; return; }
+                token = match.Groups[1].Value;
+            }
+            ranked = false; Cpu = false; wasConnected = false; lastRevision = -1; positioned = false;
+            connectingSince = Time.unscaledTime;
+            room = new GameObject("Duel Room").AddComponent<DuelRoom>();
+            room.Failed += OnFailed;
+            Show(Page.Connecting, plaza ? "正在进入空岛广场" : host ? "正在创建好友房间" : "正在加入好友房间");
+            room.Connect(plaza, host, token);
+        }
+        void OnFailed(string reason)
+        {
+            if (!leaving) Leave(room && room.Plaza ? Page.Home : Page.Friends, reason);
+        }
+
+        void SyncRoom()
+        {
+            if (!Table || string.IsNullOrEmpty(room.Code))
+            {
+                if (wasConnected || Time.unscaledTime - connectingSince > 75f)
+                    OnFailed(wasConnected ? "已与房主断开连接。" : "中国区连接超时，请检查网络后重试。");
+                return;
+            }
+            var r = Table.Room;
+            if (r.Revision == 0) return;
+            bool init = !wasConnected;
+            wasConnected = true;
+            bool wasSeated = snapshot.Guest != Fusion.PlayerRef.None;
+            bool changed = init || r.Revision != lastRevision || r.Guest != snapshot.Guest ||
+                r.P1 != snapshot.P1 || r.P2 != snapshot.P2 || r.Locked != snapshot.Locked || r.Phase != snapshot.Phase;
+            lastRevision = r.Revision; snapshot = r;
+            if (room.Plaza && (!InRoom || r.Guest == Fusion.PlayerRef.None))
+            {
+                if (page != Page.Plaza && (page != Page.Confirm || HasBattle))
+                {
+                    if (HasBattle || loading) Leave(Page.Plaza, "对方已离开对战台。", true);
+                    else Show(Page.Plaza);
+                }
+                if (changed) refresh = true;
+                return;
+            }
+            if (!InRoom) return;
+            Picks[0] = r.P1; Picks[1] = r.P2; map = r.Map; locked = r.Locked; seat = Seat;
+            if (r.Phase == RoomPhase.Selecting)
+            {
+                if (HasBattle || loading)
+                {
+                    Leave(Page.Select, r.Guest == Fusion.PlayerRef.None ? "对方已离开，等待再次加入。" : "已返回房间。", true);
+                    return;
+                }
+                if (page == Page.Connecting || page == Page.Plaza || init) Show(Page.Select);
+                if (changed)
+                {
+                    if (!init) message = wasSeated && r.Guest == Fusion.PlayerRef.None ? "对方已离开，原房间码仍有效。" : "";
+                    refresh = true;
+                }
+            }
+            else if (r.Phase == RoomPhase.Loading) StartLoad();
+            else if (r.Phase == RoomPhase.Fighting && !active && !loading) EnterBattle();
+        }
+
+        void Leave(Page to, string hint = "", bool keep = false)
+        {
+            if (leaving) return;
+            leaving = true; active = false;
+            if (Battle) Battle.MenuBlocksInput = true;
+            if (room && room.Session) room.Session.Attach(null);
+            if (!keep && room)
+            {
+                room.Failed -= OnFailed; room.Close(); room = null;
+            }
+            StartCoroutine(Unload(to, hint, keep));
+        }
+        IEnumerator Unload(Page to, string hint, bool keep)
+        {
+            while (loading) yield return null;
+            SceneManager.SetActiveScene(gameObject.scene);
+            menuCamera.enabled = true;
+            if (!string.IsNullOrEmpty(stageName))
+            {
+                var sc = SceneManager.GetSceneByName(stageName);
+                if (sc.IsValid() && sc.isLoaded) yield return SceneManager.UnloadSceneAsync(sc);
+            }
+            stageName = ""; Battle = null; OnlineBattle = false; leaving = false; locked = seat = 0;
+            if (keep && !Table) { if (room) room.Close(); room = null; to = Page.Home; hint = "房间已断开。"; }
+            Show(to, hint);
+        }
+        void Pause()
+        {
+            pauseIndex = 0; Show(Page.Pause);
+            if (Online) room.Session.ClearMenuInput();
+            else Battle.PauseLocal(true);
+        }
+        void Resume()
+        {
+            if (!Online) Battle.PauseLocal(false);
+            Show(Page.Battle);
+        }
+        void ExitPrompt() { previous = page; Show(Page.Confirm); }
+        void ReturnToSelect()
+        {
+            if (Online) Table.Send(RoomOp.Return);
+            else Leave(Page.Select);
+        }
+        void Rematch()
+        {
+            if (Online) { if (room.Host) room.Session.RequestRematch(); }
+            else { Battle.Restart(); Show(Page.Battle); }
+        }
+        void Back()
+        {
+            switch (page)
+            {
+                case Page.Home: Show(Page.Title); break;
+                case Page.Title: break;
+                case Page.Connecting: Leave(room && room.Plaza ? Page.Home : Page.Friends); break;
+                case Page.Keys: if (fromOptions) { fromOptions = false; Show(Page.Options); } else Show(optionsBack); break;
+                case Page.Options: Show(optionsBack); break;
+                case Page.Stage: Show(Page.Select); break;
+                case Page.Battle: Pause(); break;
+                case Page.Pause: Resume(); break;
+                case Page.Results: ReturnToSelect(); break;
+                case Page.Standby: if (Online) ExitPrompt(); else Leave(Page.Select); break;
+                case Page.Plaza: ExitPrompt(); break;
+                case Page.Select:
+                    if (Online && room.Plaza) Table.Send(RoomOp.Stand);
+                    else if (Online) ExitPrompt();
+                    else Show(Page.Home);
+                    break;
+                case Page.Confirm: Show(previous); break;
+                default: Show(Page.Home); break;
+            }
+        }
+    }
+}

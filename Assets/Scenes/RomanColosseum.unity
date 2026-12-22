@@ -319,6 +319,11 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   fighter: {fileID: 9157018371775489882, guid: 63bcfda33a9758a47a017ebce7b3b005, type: 3}
+  bigFish: {fileID: 3317604114696732860, guid: 4b3fd44fbf7978448a96daa59a35cb92, type: 3}
+  battleMusic: {fileID: 8300000, guid: 1c4b7f13f487ae2428e5b9d544a9f19f, type: 3}
+  sounds: {fileID: 11400000, guid: 1ec3f6c4af851144b8a1c8ca2c0cc4f1, type: 2}
+  p1BigFish: 1
+  p2BigFish: 0
   backdrop: {fileID: 501389019}
   cpu: 0
   networkMovement: 0

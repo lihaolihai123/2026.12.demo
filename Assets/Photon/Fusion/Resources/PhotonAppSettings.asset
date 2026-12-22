@@ -14,15 +14,15 @@ MonoBehaviour:
   m_EditorClassIdentifier: Fusion.Realtime.dll::Fusion.Photon.Realtime.PhotonAppSettings
   AppSettings:
     AppIdRealtime: 
-    AppIdFusion: 1ce52c21-144b-429b-981a-839589818f28
+    AppIdFusion: 653b6d0e-87d0-4488-a495-11a84a1fce5b
     AppIdQuantum: 
     AppIdChat: 
     AppIdVoice: 
     AppIdVideo: 
     AppVersion: 
     UseNameServer: 1
-    FixedRegion: 
-    Server: 
+    FixedRegion: cn
+    Server: ns.photonengine.cn
     Port: 0
     ProxyServer: 
     Protocol: 0

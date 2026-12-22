@@ -10,6 +10,8 @@ namespace Cd.Duel
         [System.Serializable]
         public sealed class Side
         {
+            public Text fighterName;
+            public Image portrait;
             public Text tag, health, percent, ready, move, outcome, hits, damage, parry;
             public DuelShape life, trail, defense, energy, charge;
             public CanvasGroup ribbon, chain, burst, pulse;
@@ -57,6 +59,15 @@ namespace Cd.Duel
         }
 
         public Side left, right;
+        [SerializeField] Sprite bigFishPortrait;
+
+        internal void SetFighter(bool isFirst, bool bigFish)
+        {
+            var side = isFirst ? left : right;
+            side.fighterName.text = bigFish ? "BIGFISH" : "CLOUDE";
+            side.portrait.overrideSprite = bigFish ? bigFishPortrait : null;
+        }
+
         public Text timer, mode, result, winner, roundTitle, replay;
         public GameObject instructions, victory;
         public CanvasGroup intro;
@@ -71,6 +82,9 @@ namespace Cd.Duel
         // Use locally installed fonts without redistributing OS font files.
         void Awake()
         {
+            if(DuelMenu.Instance)
+                foreach(var label in GetComponentsInChildren<Text>(true))
+                    if(label.name=="Shortcuts") label.text="Esc  暂停      /      F1  招式      /      R  重开";
             display = Font.CreateDynamicFontFromOSFont(new[]{"Impact","Arial Black","Arial"}, 64);
             chinese = Font.CreateDynamicFontFromOSFont(new[]{"Microsoft YaHei","SimHei","Noto Sans CJK SC","PingFang SC","Arial"}, 32);
             var fallback = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
@@ -168,7 +182,7 @@ namespace Cd.Duel
             }
         }
 
-        public void Show(Camera camera, MatchSnapshot state, float dt, float finish)
+        public void Show(Camera camera, MatchSnapshot state, float dt, float finish, FighterSnapshot displayedPlayer)
         {
             // Fit the lower panels below the foot rings, including on wide screens.
             float floor = camera.WorldToViewportPoint(Vector3.down * .09f).y * canvasRect.rect.height;
@@ -193,7 +207,7 @@ namespace Cd.Duel
             }
             left.Show(state.Player, dt);
             right.Show(state.Rival, dt);
-            Effects(camera, left, state.Player);
+            Effects(camera, left, displayedPlayer);
             Effects(camera, right, state.Rival);
             int sec = Mathf.CeilToInt((float)state.RemainingSeconds);
             if (sec != lastSecond)
@@ -211,7 +225,8 @@ namespace Cd.Duel
                 string title = tied ? "平局" : side.tag.text + (final ? " 整场获胜" : " 本局胜出");
                 winner.text = $"{title}   {score}";
                 winner.color = tied ? Color.white : side.accent;
-                replay.text = final ? "R    再战一场" : "N    下一局       R    整场重开";
+                replay.text = final ? "R    再战一场" : DuelMenu.Instance
+                    ? "3 秒后继续       N    下一局" : "N    下一局       R    整场重开";
                 mode.text = $"{(right.tag.text == "CPU" ? "电脑陪练" : "本地双人")}   {score}";
                 victory.SetActive(true);
             }

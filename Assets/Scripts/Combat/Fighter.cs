@@ -35,6 +35,43 @@ namespace Cd.Combat
             token = rules.InitialToken;
         }
 
+        internal FighterCheckpoint CaptureOnline() => new FighterCheckpoint
+        {
+            X = X, Y = Y, Facing = facing, Direction = direction, Frame = frame, State = state,
+            HpUnits = checked((int)hpUnits), Defense = defense, Token = token, Level = level, Charge = charge,
+            Stun = stun, Recovery = recovery, Recoil = recoil, HitY = hitY, Lift = lift, HoldUntil = holdUntil,
+            StrikeId = strike.Id, RecoveryTicks = recoveryTicks, Combo = combo, Pending = pending,
+            Flags = (spent ? FighterCheckpoint.Spent : 0) | (linked ? FighterCheckpoint.Linked : 0)
+        };
+
+        internal void RestoreOnline(in FighterCheckpoint f)
+        {
+            X = f.X;
+            Y = f.Y;
+            facing = f.Facing;
+            direction = f.Direction;
+            frame = f.Frame;
+            state = f.State;
+            hpUnits = f.HpUnits;
+            defense = f.Defense;
+            token = f.Token;
+            level = f.Level;
+            charge = f.Charge;
+            stun = f.Stun;
+            recovery = f.Recovery;
+            recoil = f.Recoil;
+            hitY = f.HitY;
+            lift = f.Lift;
+            holdUntil = f.HoldUntil;
+            spent = (f.Flags & FighterCheckpoint.Spent) != 0;
+            linked = (f.Flags & FighterCheckpoint.Linked) != 0;
+            strike = f.StrikeId == MoveId.None ? default : Strike.Get(f.StrikeId);
+            timing = f.StrikeId == MoveId.None ? default : LocalAttackTiming.For(f.StrikeId);
+            recoveryTicks = f.RecoveryTicks;
+            combo = f.Combo;
+            pending = f.Pending;
+        }
+
         void Enter(FighterStateType next)
         {
             if (next != Attack)

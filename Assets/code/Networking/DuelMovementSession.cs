@@ -13,8 +13,41 @@ namespace ArenaDemo.Networking
         FusionFightingInputBridge bridge;
         bool isHost, playing;
         int frame, roundKey;
+        DuelMovement.CombatFrame latest;
+        NetworkRunner runner;
+        bool received;
+        float nextPing;
+        int ping;
+        float measuredSince, nextReport;
+        int draws, lowPing, highPing, snapshotsMissed;
+        float lostGroups;
+        DuelPoseFilter filter;
+        readonly RemotePlayback opponent = new RemotePlayback();
+        void Awake() => runner = GetComponent<NetworkRunner>();
         MovementProbe probe;
         CombatProbe combat;
+
+        internal void Configure(FusionFightingInputBridge input, bool host)
+        {
+            bridge = input;
+            isHost = host;
+        }
+
+        internal void Attach(CloudeDuel view)
+        {
+            playing = false;
+            received = false;
+            roundKey = rematchFrames = 0;
+            nextPing = 0;
+            filter = default;
+            opponent.Reset();
+            duel = view;
+            if(bridge)bridge.ClearInput();
+        }
+
+        int rematchFrames;
+        internal void RequestRematch()=>rematchFrames=6;
+        internal void ClearMenuInput(){ if(bridge)bridge.ClearInput(); }
 
         public static void Connect(CloudeDuel view)
         {
@@ -49,6 +82,9 @@ namespace ArenaDemo.Networking
         void Disconnected(string reason)
         {
             playing = false;
+            received = false;
+            opponent.Reset();
+            if (bridge) bridge.ClearInput();
             if (duel) duel.SetNetworkStatus("连接已断开");
             Debug.LogWarning($"[Duel] disconnected {reason}");
         }
@@ -60,7 +96,13 @@ namespace ArenaDemo.Networking
 
         void Update()
         {
-            if (!playing) return;
+            if (!playing || !duel) return;
+            if (duel.MenuBlocksInput)
+            {
+                bridge.SampleDuel(default, isHost && rematchFrames > 0);
+                if(rematchFrames>0)rematchFrames--;
+                return;
+            }
             probe?.QueueKeys(isHost, frame);
             combat?.QueueKeys(isHost);
             var k = combat?.Device ?? probe?.Device ?? Keyboard.current;
@@ -83,21 +125,99 @@ namespace ArenaDemo.Networking
         internal void Present(DuelMovement.CombatFrame state)
         {
             if (!duel) return;
+            if (state.RoundKey < roundKey || (state.RoundKey == roundKey && state.Frame < frame)) return;
+            if (state.RoundKey == roundKey && state.Frame > frame + 1)
+                snapshotsMissed += state.Frame - frame - 1;
             frame = state.Frame;
             bool joined = state.Guest != PlayerRef.None;
             if (roundKey != state.RoundKey)
             {
                 roundKey = state.RoundKey;
                 bridge.BeginDuelRound(roundKey);
+                filter = default;
+                draws = highPing = snapshotsMissed = 0;
+                lostGroups = 0;
+                lowPing = int.MaxValue;
+                measuredSince = Time.unscaledTime;
+                nextReport = measuredSince + 2;
             }
             if (playing != joined)
             {
                 playing = joined;
                 Debug.Log($"[Duel] playing={playing} local={(isHost ? "P1" : "P2")}");
             }
-            duel.ShowNetworkFrame(state, isHost, playing);
+            latest = state;
+            if (!isHost)
+            {
+                if (playing && state.Phase == MatchPhase.Playing)
+                    opponent.Push(roundKey, state.Simulation.Match, Math.Max(state.FirstHit.Frame, state.SecondHit.Frame));
+                else opponent.Reset();
+            }
+            received = true;
+            if (isHost) Draw();
             if (playing) probe?.Trace(state);
             if (playing) combat?.Trace(state);
+        }
+
+        // For the guest only, include keys sampled in Update even if Fusion ran first.
+        void LateUpdate()
+        {
+            if (!isHost) Draw();
+        }
+
+        void Draw()
+        {
+            if (!received || !duel || !bridge || !runner || !runner.IsRunning) return;
+            received = false;
+            if (playing && Time.unscaledTime >= nextPing)
+            {
+                var peer = isHost ? latest.Guest : runner.LocalPlayer;
+                if (runner.IsPlayerValid(peer))
+                    ping = Mathf.RoundToInt((float)runner.GetPlayerRtt(peer) * 1000);
+                nextPing = Time.unscaledTime + .5f;
+            }
+            MatchSnapshot? pose = null;
+            float? hostActionFrame = null;
+            if (!isHost && playing)
+            {
+                bool blocked = duel.MenuBlocksInput || !Application.isFocused;
+                var predicted = bridge.Predict(latest.Simulation, latest.GuestAck, blocked);
+                if (!blocked && latest.Phase == MatchPhase.Playing && !predicted.IsRoundOver)
+                    pose = filter.Apply(predicted, Time.unscaledDeltaTime);
+                else filter = default;
+                if (latest.Phase == MatchPhase.Playing)
+                {
+                    // Replay only P1 on a smooth clock. P2 keeps the current local input,
+                    // even on renders between two distinct authoritative snapshots.
+                    pose = opponent.Apply(pose ?? latest.View(), Time.unscaledDeltaTime, out float action);
+                    hostActionFrame = action;
+                    TrackConnection();
+                }
+            }
+            duel.ShowNetworkFrame(latest, isHost, playing, pose, ping, hostActionFrame);
+        }
+
+        void TrackConnection()
+        {
+            draws++;
+            if (ping > 0) lowPing = Mathf.Min(lowPing, ping);
+            highPing = Mathf.Max(highPing, ping);
+            if (runner.TryGetFusionStatistics(out var stats) &&
+                stats.SimulationSnapshot.Stats.TryGetValue(Fusion.Statistics.FusionStatType.StateFragmentGroupsLost,
+                    out float lost)) lostGroups += lost;
+            float now = Time.unscaledTime;
+            if (now < nextReport) return;
+            var sync = bridge.Rollback;
+            Debug.Log($"[Rollback] P2 round={roundKey} frame={frame} rtt={ping}ms " +
+                $"range={(lowPing == int.MaxValue ? 0 : lowPing)}-{highPing}ms fps={draws / (now - measuredSince):F0} " +
+                $"pending={sync.Depth} rewinds={sync.Rewinds} replayed={sync.Resimulated} " +
+                $"corrections={sync.Corrections} overflow={sync.Overflows} missingInputTicks={latest.MissingInputs} " +
+                $"skippedViewTicks={snapshotsMissed} lostStateGroups={lostGroups:F0} route={runner.CurrentConnectionType} " +
+                $"hostBufferTicks={opponent.BufferTicks:F1} hostHolds={opponent.Holds}");
+            measuredSince = now;
+            nextReport = now + 5;
+            lowPing = int.MaxValue;
+            highPing = draws = 0;
         }
     }
 
@@ -138,7 +258,7 @@ namespace ArenaDemo.Networking
             var a = state.First;
             var b = state.Second;
             var trace = FormattableString.Invariant(
-                $"P1={a.State},{a.Position.x:F2},{a.Position.y:F2},{a.Facing} P2={b.State},{b.Position.x:F2},{b.Position.y:F2},{b.Facing}");
+                $"P1={a.State},{a.X:F2},{a.Y:F2},{a.Facing} P2={b.State},{b.X:F2},{b.Y:F2},{b.Facing}");
             finished = frame >= 340;
             if (trace != lastTrace || finished)
             {

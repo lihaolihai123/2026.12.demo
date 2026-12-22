@@ -7,6 +7,20 @@ namespace Cd.Combat
         InputFrame held, first, second;
         int count;
 
+        internal int PackedQueue => (held.JumpPressed ? 1 : 0) |
+            (count > 0 ? DuelAttackStream.Mask(first) << 1 : 0) |
+            (count > 1 ? DuelAttackStream.Mask(second) << 6 : 0);
+
+        internal void RestoreQueue(InputFrame buttons, int packed)
+        {
+            this = default;
+            held = buttons;
+            held.JumpPressed = (packed & 1) != 0;
+            DuelAttackStream.Decode(ref first, (packed >> 1) & 31);
+            DuelAttackStream.Decode(ref second, (packed >> 6) & 31);
+            count = packed >> 6 != 0 ? 2 : packed >> 1 != 0 ? 1 : 0;
+        }
+
         public void Sample(InputFrame keys)
         {
             bool jump = held.JumpPressed || keys.JumpPressed;

@@ -110,7 +110,7 @@ namespace ArenaDemo.Networking
         {
             var a = current.First;
             var b = current.Second;
-            Debug.Log($"[Fight] {action} round={current.Round} score={current.Wins1}-{current.Wins2} hp={a.HpUnits},{b.HpUnits} energy={a.Energy},{b.Energy} defense={a.Defense:F0},{b.Defense:F0} level={a.Level},{b.Level} remaining={current.Remaining} stop={current.HitStop}");
+            Debug.Log($"[Fight] {action} round={current.Round} score={current.Wins1}-{current.Wins2} hp={a.HpUnits},{b.HpUnits} energy={a.Token},{b.Token} defense={a.Defense:F0},{b.Defense:F0} level={a.Level},{b.Level} remaining={current.Remaining} stop={current.HitStop}");
         }
     }
 }

@@ -1,7 +1,6 @@
 using System;
 using System.Linq;
 using Fusion;
-using Fusion.Photon.Realtime;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -63,10 +62,6 @@ namespace ArenaDemo.Networking
             int roomIndex = Array.IndexOf(args, "-networkRoom");
             if (roomIndex >= 0 && roomIndex + 1 < args.Length)
                 sessionName = args[roomIndex + 1];
-            var settings = PhotonAppSettings.Global.AppSettings.GetCopy();
-            int regionIndex = Array.IndexOf(args, "-networkRegion");
-            if (regionIndex >= 0 && regionIndex + 1 < args.Length)
-                settings.FixedRegion = args[regionIndex + 1];
             Application.runInBackground = true;
             if (Application.isBatchMode)
                 Application.targetFrameRate = 60;
@@ -83,7 +78,7 @@ namespace ArenaDemo.Networking
                 var result = await runner.StartGame(new StartGameArgs
                 {
                     GameMode = gameMode,
-                    CustomPhotonAppSettings = settings,
+                    CustomPhotonAppSettings = ChinaCloud.Settings(),
                     SessionName = sessionName,
                     IsVisible = false,
                     PlayerCount = playerCount,
@@ -94,6 +89,12 @@ namespace ArenaDemo.Networking
 
                 if (result.Ok)
                 {
+                    if (!ChinaCloud.InRegion(runner))
+                    {
+                        Failed?.Invoke("InvalidRegion");
+                        await runner.Shutdown();
+                        return;
+                    }
                     Debug.Log($"Fusion 已启动：{gameMode}，Session={sessionName}，本地玩家={runner.LocalPlayer}", this);
                     Debug.Log($"[Room] {gameMode} ready room={sessionName} region={runner.SessionInfo.Region}");
                     if (Started != null) Started(runner);

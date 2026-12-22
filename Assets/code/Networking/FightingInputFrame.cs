@@ -14,7 +14,7 @@ namespace ArenaDemo.Networking
         /// <summary>短促按下沿；用于避免 Update 中的按下/松开落在两个 OnInput 之间而丢失。</summary>
         public NetworkButtons Pressed;
         // Only used in the two-player duel. Discard inputs from an earlier round.
-        public int DuelRound, AttackHistory;
+        public int DuelRound, AttackHistory, InputSequence;
 
         public bool IsHeld(FightButton button) => Buttons.IsSet(button);
 

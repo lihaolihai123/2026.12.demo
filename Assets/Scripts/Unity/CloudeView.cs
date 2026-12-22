@@ -15,11 +15,12 @@ namespace Cd.Duel
         Vector3 previousHips;
         float previousStep;
         MoveId lastMove;
-        int lastFrame;
+        float lastFrame;
 
-        public CloudeView(GameObject prefab, string playerName)
+        public CloudeView(GameObject prefab, string playerName, UnityEngine.SceneManagement.Scene scene)
         {
             root=new GameObject(playerName).transform;
+            if(root.gameObject.scene != scene) UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(root.gameObject,scene);
             model=Object.Instantiate(prefab,root);
             var animator=model.GetComponent<Animator>();
             foreach (var clip in animator.runtimeAnimatorController.animationClips) clips[clip.name]=clip;
@@ -36,9 +37,15 @@ namespace Cd.Duel
             previousPose=new Quaternion[bones.Length];
         }
 
-        public void Apply(FighterSnapshot f,FighterSnapshot opponent,float finish)
+        public void Dispose()
         {
-            int frame=Mathf.Max(0,f.ActionFrame-1);
+            root.gameObject.SetActive(false);
+            Object.Destroy(root.gameObject);
+        }
+
+        public void Apply(FighterSnapshot f,FighterSnapshot opponent,float finish,float? actionFrame = null)
+        {
+            float frame=Mathf.Max(0,(actionFrame ?? f.ActionFrame)-1);
             string clip="Ready";
             float sample=frame%120, step=0, lean=0, fall=0;
             switch(f.State)

@@ -15,6 +15,44 @@ namespace Cd.Combat
         public MatchSnapshot Snapshot { get; private set; }
         public event Action<CombatEvent> EventRaised;
 
+        public DuelCheckpoint CaptureOnline()
+        {
+            if (rules != MatchRules.OnlineDuel)
+                throw new InvalidOperationException("仅联机对战可保存回滚状态。");
+            return new DuelCheckpoint
+            {
+                Player = player.CaptureOnline(), Rival = rival.CaptureOnline(),
+                Frame = frame, Phase = Snapshot.Phase, RoundNumber = round, RemainingFrames = remaining,
+                PlayerWins = playerWins, RivalWins = rivalWins, PlayerLeft = playerLeft ? 1 : 0,
+                ArenaHalfWidth = arenaHalfWidth, MaxSeparation = maxSeparation
+            };
+        }
+
+        // Restore without calling BeginRound or replaying external effects. In particular,
+        // listeners must never receive a second RoundStarted event during reconciliation.
+        public void RestoreOnline(DuelCheckpoint checkpoint)
+        {
+            if (checkpoint.Phase == MatchPhase.NotStarted || checkpoint.RoundNumber < 1)
+                throw new ArgumentException("未初始化的联机回滚状态。", nameof(checkpoint));
+            if (rules != MatchRules.OnlineDuel)
+            {
+                rules = MatchRules.OnlineDuel;
+                player = new Fighter(rules, rules.PlayerStartX, 1, 0);
+                rival = new Fighter(rules, rules.RivalStartX, -1, 0);
+            }
+            frame = checkpoint.Frame;
+            round = checkpoint.RoundNumber;
+            remaining = checkpoint.RemainingFrames;
+            playerWins = checkpoint.PlayerWins;
+            rivalWins = checkpoint.RivalWins;
+            playerLeft = checkpoint.PlayerLeft != 0;
+            arenaHalfWidth = checkpoint.ArenaHalfWidth;
+            maxSeparation = checkpoint.MaxSeparation;
+            player.RestoreOnline(checkpoint.Player);
+            rival.RestoreOnline(checkpoint.Rival);
+            Publish(checkpoint.Phase);
+        }
+
         public void StartMatch(MatchRules rules = null)
         {
             this.rules = rules ?? MatchRules.Default;

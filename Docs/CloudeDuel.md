@@ -1,6 +1,12 @@
-# 克劳德 · 镜像对决
+# 大肥鱼与克劳德 · 本地对战
 
 在 Unity 6000.3.30f1 打开 [CloudeDuel.unity](../Assets/Scenes/CloudeDuel.unity)，点击 Play，再点一下 Game 窗口。主相机上的 Cloude Duel 在运行时生成两名角色。场景使用 Input System，默认本地双人。
+
+## 切换角色
+
+四张地图默认由 P1 操控大肥鱼，P2 操控克劳德。按 **F2** 切换 P1，按 **F3** 切换 P2 或电脑陪练。换人会重开整场并清空比分，允许双方选同一角色。按 **R** 或 **Tab** 时保留当前角色。要修改场景的默认阵容，在主相机的 Cloude Duel 组件中勾选或取消对应的 P1 Big Fish、P2 Big Fish。
+
+两名角色使用相同的战斗规则、按键和连招。新版联机请从 [MainMenu](Adventure.md) 进入，双方可以各自选角。旧版命令行联机入口保留克劳德镜像对战。
 
 ## 切换对战场景
 
@@ -13,7 +19,7 @@
 | 赛博竞技场 | [CyberSakura.unity](../Assets/Scenes/CyberSakura.unity) |
 | 罗马斗兽场 | [RomanColosseum.unity](../Assets/Scenes/RomanColosseum.unity) |
 
-三个 3D 场地沿用原有横向格斗规则和操作，使用透视相机。模型、贴图、材质和场地预制体放在 [Assets/Art/Arenas](../Assets/Art/Arenas) 的同名文件夹内。神社的飘落花瓣由 `FallingSakura.anim` 控制。赛博场地的 `Rear Deck` 和斗兽场的 `Stand Base` 用于遮住模型空隙，可以在对应场地预制体下单独关闭。游戏内和联机启动器暂未提供选图菜单。
+三个 3D 场地沿用原有横向格斗规则和操作，使用透视相机。模型、贴图、材质和场地预制体放在 [Assets/Art/Arenas](../Assets/Art/Arenas) 的同名文件夹内。神社的飘落花瓣由 `FallingSakura.anim` 控制。赛博场地的 `Rear Deck` 和斗兽场的 `Stand Base` 用于遮住模型空隙，可以在对应场地预制体下单独关闭。从主菜单进入时，选人页可按 M 选择场地，联机由房主选图。
 
 ## 原版街景
 
@@ -35,7 +41,7 @@
 | 脉冲 | 空格 | 3 |
 | 突破 | 按住 E | 按住 Enter |
 
-双方都使用克劳德原色。通过血条和脚下光圈区分玩家，金色为 P1，蓝色为 P2。
+双方选择相同角色时都使用该角色原色。通过血条和脚下光圈区分玩家，金色为 P1，蓝色为 P2。
 
 P2 既可用键盘上排数字，也可用小键盘。跳过对手可换边，方向键始终对应屏幕方向。攻击需要地面单次按下，先松开格挡。下蹲可避开高拳，正踢能命中蹲姿。
 
@@ -72,7 +78,7 @@ U 可将地面对手短暂打起，试试 U → I 或 K → U → 空格。非�
 
 | 预制体节点 | 用途 |
 |---|---|
-| `P1`、`P2` → `Portrait` → `Crop` → `Cloude` | 在 Image 的 Source Image 更换头像。右边的父节点已镜像 |
+| `P1`、`P2` → `Portrait` → `Crop` → `Cloude` | Image 的 Source Image 是克劳德头像，大肥鱼头像由 Duel Hud 的 Big Fish Portrait 指定。右边的父节点已镜像 |
 | `P1`、`P2` → `Vitals` | 选手名、血条、扣血残影、六段防御槽 |
 | `P1`、`P2` → `Super` | 五段能量槽、百分比、脉冲与突破状态 |
 | `P1`、`P2` → `Move feedback`、`Hit streak` | 最近招式、命中结果、连续命中数和伤害 |
@@ -113,7 +119,7 @@ U 可将地面对手短暂打起，试试 U → I 或 K → U → 空格。非�
 | 回旋踢 | Roundhouse | 65 | 28–34 | 56 |
 | 脉冲 | Cross | 49 | 18–24 | 65 |
 
-[CloudeView](../Assets/Scripts/Unity/CloudeView.cs) 直接按战斗帧采样预制体控制器内的动画，格挡和下蹲保持中段。当前缺少专用受击、倒地和胜利片段，受击使用脊柱后仰和击退，倒地使用蹲姿配合根节点旋转。两名角色直接使用原版预制体和材质。后续换模型需验证骨架、动作映射和命中距离。
+[CloudeView](../Assets/Scripts/Unity/CloudeView.cs) 直接按战斗帧采样预制体控制器内的动画，格挡和下蹲保持中段。当前缺少专用受击、倒地和胜利片段，受击使用脊柱后仰和击退，倒地使用蹲姿配合根节点旋转。克劳德使用原版预制体，大肥鱼使用 [BigFishCombat](../Assets/Prefabs/Characters/BigFishCombat.prefab) 变体。后续换模型需验证骨架、动作映射和命中距离。
 
 在 Test Runner 的 EditMode 下运行 Cd.Combat.EditMode.Tests。还需在 Game 视图验证换边后左右拳脚贴合、多人键盘同时按键和连续重开。
 

@@ -6,6 +6,9 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
+    path: Assets/Scenes/MainMenu.unity
+    guid: dbaa074e407439f4ba8d762b8bc514d5
+  - enabled: 1
     path: Assets/Scenes/CloudeDuel.unity
     guid: c8b3b1ca8fc146c5b97c1b8cf1d67cde
   - enabled: 0

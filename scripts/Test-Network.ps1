@@ -1,5 +1,5 @@
 ﻿param([switch]$Headless, [switch]$Movement, [switch]$Combat,
-    [ValidatePattern('^[a-z0-9-]+$')][string]$HostRegion)
+    [ValidateSet('cn')][string]$HostRegion = 'cn')
 
 $ErrorActionPreference = 'Stop'
 $name = if ($Combat) { 'DuelCombo2' } elseif ($Movement) { 'DuelMovement' } else { 'NetworkTest' }
@@ -13,7 +13,7 @@ if (!(Test-Path -LiteralPath $exe)) {
 }
 $room = 'DuelTest-' + [guid]::NewGuid().ToString('N').Substring(0,12)
 
-function Start-NetworkPeer([string]$role, [string]$region) {
+function Start-NetworkPeer([string]$role) {
     $log = Join-Path $folder "$room-$role.log"
     $flags = @('-networkRoom', $room, '-logFile', ('"' + $log + '"'))
     if ($Movement) {
@@ -22,7 +22,7 @@ function Start-NetworkPeer([string]$role, [string]$region) {
         elseif ($Headless) { $flags += '-movementProbe' }
     }
     if ($role -eq 'Host') { $flags += '-networkHost' }
-    if ($region) { $flags += @('-networkRegion', $region) }
+    $flags += @('-networkRegion', $HostRegion.ToLowerInvariant())
     $options = @{ FilePath = $exe; WorkingDirectory = $folder; PassThru = $true }
     if ($Headless) {
         $flags += @('-batchmode','-nographics')
@@ -53,18 +53,19 @@ function Wait-NetworkLog($peer, [string]$pattern) {
 
 $server = $client = $null
 try {
-    $server = Start-NetworkPeer Host $HostRegion
+    $server = Start-NetworkPeer Host
     $ready = Wait-NetworkLog $server '\[Room\] Host ready'
     Write-Host $ready
-    if ($ready -notmatch 'region=([a-z0-9-]+)') { throw "No region reported by host." }
-    $region = $Matches[1]
+    if ($ready -notmatch '\sregion=cn(\s|$)') { throw "Host did not connect to the China region (cn)." }
     if ($Movement) {
         Write-Host (Wait-NetworkLog $server '\[Duel\] spawned .*rate=60 role=P1')
     } else {
         Write-Host (Wait-NetworkLog $server '\[Room\] players=1 cubes=1')
     }
-    $client = Start-NetworkPeer Client $region
-    Write-Host (Wait-NetworkLog $client '\[Room\] Client ready')
+    $client = Start-NetworkPeer Client
+    $ready = Wait-NetworkLog $client '\[Room\] Client ready'
+    Write-Host $ready
+    if ($ready -notmatch '\sregion=cn(\s|$)') { throw "Client did not connect to the China region (cn)." }
     if ($Movement) {
         Write-Host (Wait-NetworkLog $client '\[Duel\] spawned .*rate=60 role=P2')
         Write-Host (Wait-NetworkLog $server '\[Duel\] playing=True local=P1')

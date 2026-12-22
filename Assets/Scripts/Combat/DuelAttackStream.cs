@@ -8,11 +8,14 @@ namespace Cd.Combat
         int sequence, previous, latest, previousAge, age;
         bool guarding;
 
-        public int Write(InputFrame input)
-        {
-            int mask = (input.NormalPressed ? 1 : 0) | (input.KickPressed ? 2 : 0) |
+        internal static int Mask(InputFrame input) =>
+                (input.NormalPressed ? 1 : 0) | (input.KickPressed ? 2 : 0) |
                 (input.HeavyPressed ? 4 : 0) | (input.RoundhousePressed ? 8 : 0) |
                 (input.UltimatePressed ? 16 : 0);
+
+        public int Write(InputFrame input)
+        {
+            int mask = Mask(input);
             if (input.Guard) mask = 0;
             if (input.ClearAttackBuffer || input.JumpPressed || (input.Guard && !guarding))
                 mask = Clear;
@@ -43,6 +46,12 @@ namespace Cd.Combat
         }
     }
 
+    // Blittable transport state, including the two presses waiting during hit stop.
+    public struct DuelReceiverState
+    {
+        public int Sequence, Missing, Held, Queue;
+    }
+
     // One receiver per player, reset at each new round. Input ticks continue
     // during hit stop, but only a live battle tick can consume an attack.
     public struct DuelInputReceiver
@@ -51,6 +60,27 @@ namespace Cd.Combat
         InputFrame held;
         int sequence, missing;
         bool clear;
+
+        public DuelReceiverState Capture() => new DuelReceiverState
+        {
+            Sequence = sequence, Missing = missing, Queue = buffered.PackedQueue,
+            Held = (held.Left ? 1 : 0) | (held.Right ? 2 : 0) | (held.Crouch ? 4 : 0) |
+                   (held.Guard ? 8 : 0) | (held.BreakthroughHeld ? 16 : 0) | (clear ? 32 : 0)
+        };
+
+        public void Restore(DuelReceiverState state)
+        {
+            sequence = state.Sequence;
+            missing = state.Missing;
+            clear = (state.Held & 32) != 0;
+            held = new InputFrame { Left = (state.Held & 1) != 0, Right = (state.Held & 2) != 0,
+                Crouch = (state.Held & 4) != 0, Guard = (state.Held & 8) != 0,
+                BreakthroughHeld = (state.Held & 16) != 0 };
+            buffered.RestoreQueue(held, state.Queue);
+        }
+
+        // Predict held directions/guard only. An unknown remote attack is never repeated.
+        internal InputFrame PredictHeld(bool frozen) => Read(true, sequence << 16, held, frozen);
 
         public InputFrame Read(bool received, int history, InputFrame sample, bool frozen)
         {

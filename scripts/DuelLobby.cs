@@ -20,25 +20,17 @@ public sealed class DuelPeer
     public string LogPath { get { return log; } }
 
     public DuelPeer(string folder, string invite, bool test)
-        : this(folder, invite, test, "") { }
-
-    public DuelPeer(string folder, string invite, bool test, string hostRegion)
     {
         host = invite == null;
-        string region = "";
         if (host)
         {
-            if (hostRegion != "" && hostRegion != "asia" && hostRegion != "uae")
-                throw new ArgumentException("请选择列表中的房主区域。");
-            region = hostRegion;
             token = Guid.NewGuid().ToString("N").Substring(0, 10);
         }
         else
         {
-            var match = Regex.Match(invite.Trim().ToLowerInvariant(), @"\A([a-z0-9][a-z0-9-]{0,19})-([0-9a-f]{10})\z");
-            if (!match.Success) throw new ArgumentException("请粘贴完整房间码，包含区域、短横线和 10 位编号。");
-            region = match.Groups[1].Value;
-            token = match.Groups[2].Value;
+            var match = Regex.Match(invite.Trim().ToLowerInvariant(), @"\Acn-([0-9a-f]{10})\z");
+            if (!match.Success) throw new ArgumentException("仅支持中国大陆区。请粘贴以 CN- 开头、后接 10 位编号的房间码。");
+            token = match.Groups[1].Value;
         }
         var file = Path.Combine(folder, "DuelCombo2.exe");
         if (!File.Exists(file) || !Directory.Exists(Path.Combine(folder, "DuelCombo2_Data")))
@@ -48,7 +40,7 @@ public sealed class DuelPeer
         log = Path.Combine(logs, Guid.NewGuid().ToString("N") + ".log");
         string flags = "-duelOnline -networkRoom Combo2-" + token +
             (host ? " -networkHost" : "") +
-            (region.Length == 0 ? "" : " -networkRegion " + region) +
+            " -networkRegion cn" +
             " -logFile \"" + log + "\"" +
             (test ? " -batchmode -nographics -combatProbe" : " -screen-fullscreen 0 -screen-width 1152 -screen-height 648");
         player = Process.Start(new ProcessStartInfo(file, flags) {
@@ -69,16 +61,22 @@ public sealed class DuelPeer
         }
         var failure = Regex.Match(text, @"Fusion 启动失败：(\w+)");
         if (failure.Success && failure.Groups[1].Value == "PhotonCloudTimeout")
-            return host ? "连接超时。请关闭游戏窗口，切换房主区域后重试。" :
-                "连接超时。请关闭游戏窗口后重试，或请房主换区域重新建房。";
+            return "连接中国大陆区超时。请检查网络，关闭游戏窗口后重试。";
         if (failure.Success)
             return "连接失败 (" + failure.Groups[1].Value + ")。请关闭游戏窗口，核对房间码后重试。";
         if (text.Contains("[Duel] disconnected"))
             return "连接已断开。请关闭游戏窗口后重新连接。";
-        if (host && Code == null && text.Contains("rate=60 role=P1"))
+        if (Code == null)
         {
-            var ready = Regex.Match(text, @"\[Room\] Host ready room=Combo2-" + token + @" region=([a-zA-Z0-9-]+)");
-            if (ready.Success) Code = (ready.Groups[1].Value + "-" + token).ToUpperInvariant();
+            string role = host ? "Host" : "Client";
+            var ready = Regex.Match(text, @"\[Room\] " + role + " ready room=Combo2-" + token + @" region=(\S+)");
+            if (ready.Success)
+            {
+                if (!string.Equals(ready.Groups[1].Value, "cn", StringComparison.OrdinalIgnoreCase))
+                    return "未连接到中国大陆区。请关闭游戏窗口，检查游戏版本后重试。";
+                if (host && text.Contains("rate=60 role=P1"))
+                    Code = "CN-" + token.ToUpperInvariant();
+            }
         }
         Connected = text.LastIndexOf("[Duel] playing=True", StringComparison.Ordinal) >
             text.LastIndexOf("[Duel] playing=False", StringComparison.Ordinal);
@@ -97,7 +95,6 @@ public sealed class DuelPeer
 internal sealed class DuelLobby : Form
 {
     readonly TextBox code = new TextBox();
-    readonly ComboBox region = new ComboBox();
     readonly Button create = new Button(), join = new Button(), copy = new Button();
     readonly Label status = new Label();
     readonly Timer timer = new Timer { Interval = 600 };
@@ -144,11 +141,7 @@ internal sealed class DuelLobby : Form
         BackColor = Ink;
         Place(new Label(), 26, 20, 490, 46, "镜像对决   /   双人连招 2", 25, Color.White);
         Place(new Label(), 28, 73, 245, 28, "朋友粘贴完整房间码后加入。", 15, Color.LightSteelBlue);
-        Place(new Label(), 277, 73, 100, 28, "房主区域", 15, Color.LightSteelBlue);
-        region.DropDownStyle = ComboBoxStyle.DropDownList;
-        Place(region, 368, 70, 140, 28, "", 15, Ink);
-        region.Items.AddRange(new object[] { "自动", "亚洲 ASIA", "阿联酋 UAE" });
-        region.SelectedIndex = 0;
+        Place(new Label(), 368, 73, 140, 28, "中国大陆区 CN", 15, Color.LightSteelBlue);
         code.BorderStyle = BorderStyle.FixedSingle;
         code.MaxLength = 48;
         code.BackColor = Color.WhiteSmoke;
@@ -169,10 +162,9 @@ internal sealed class DuelLobby : Form
         try
         {
             host = asHost;
-            string selected = region.SelectedIndex == 1 ? "asia" : region.SelectedIndex == 2 ? "uae" : "";
-            peer = new DuelPeer(AppDomain.CurrentDomain.BaseDirectory, host ? null : code.Text, false, selected);
+            peer = new DuelPeer(AppDomain.CurrentDomain.BaseDirectory, host ? null : code.Text, false);
             if (host) code.Clear();
-            region.Enabled = create.Enabled = join.Enabled = false;
+            create.Enabled = join.Enabled = false;
             code.ReadOnly = true;
             timer.Start();
             RefreshRoom();
@@ -189,7 +181,7 @@ internal sealed class DuelLobby : Form
             {
                 timer.Stop();
                 copy.Enabled = code.ReadOnly = false;
-                region.Enabled = create.Enabled = join.Enabled = true;
+                create.Enabled = join.Enabled = true;
                 if (host) code.Clear();
             }
             else if (host && peer.Code != null && !copy.Enabled)

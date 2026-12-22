@@ -24,11 +24,21 @@ namespace ArenaDemo.Networking
         private DuelAttackStream attacks;
         private int duelRound;
         private bool clearAttacks;
+        internal readonly DuelRollback Rollback = new DuelRollback();
+        internal MatchSnapshot Predict(in RollbackFrame state, int ack, bool blocked)
+        {
+            var copy = duelKeys;
+            var pending = copy.Take();
+            pending.ClearAttackBuffer = clearAttacks;
+            var stream = attacks;
+            return Rollback.Reconcile(state, ack, pending, stream.Write(pending), blocked);
+        }
 
         internal void BeginDuelRound(int round)
         {
             ClearInput();
             duelRound = round;
+            Rollback.Reset();
             attacks = default;
             clearAttacks = false;
         }
@@ -72,6 +82,7 @@ namespace ArenaDemo.Networking
             move = default;
             buttons = pressedSinceLastInput = default;
             duelKeys = default;
+            Rollback.Discard();
             clearAttacks = duelRound != 0;
         }
 
@@ -108,13 +119,15 @@ namespace ArenaDemo.Networking
             keys.ClearAttackBuffer = clearAttacks;
             clearAttacks = false;
             if (keys.JumpPressed) pressedSinceLastInput.Set(FightButton.Jump, true);
+            int history = duelRound != 0 ? attacks.Write(keys) : 0;
             input.Set(new FightingInputFrame
             {
                 Move = move,
                 Buttons = buttons,
                 Pressed = pressedSinceLastInput,
                 DuelRound = duelRound,
-                AttackHistory = duelRound != 0 ? attacks.Write(keys) : 0
+                InputSequence = duelRound != 0 && !runner.IsServer ? Rollback.Record(keys, history) : 0,
+                AttackHistory = history
             });
             pressedSinceLastInput = default;
         }

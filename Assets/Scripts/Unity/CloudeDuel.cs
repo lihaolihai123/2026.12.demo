@@ -9,6 +9,12 @@ namespace Cd.Duel
     public sealed class CloudeDuel : MonoBehaviour
     {
         [SerializeField] GameObject fighter;
+        [SerializeField] GameObject bigFish;
+        [SerializeField] AudioClip battleMusic;
+        internal AudioClip BattleMusic => battleMusic;
+        DuelMusic standaloneMusic;
+        [SerializeField] bool p1BigFish = true;
+        [SerializeField] bool p2BigFish;
         [SerializeField] MeshRenderer backdrop;
         [SerializeField] bool cpu;
         [SerializeField] bool networkMovement;
@@ -20,13 +26,21 @@ namespace Cd.Duel
         CloudeView one,two;
         Camera lens;
         MaterialPropertyBlock stageData;
-        AudioSource sound;
-        AudioClip hit,block;
+        [SerializeField] DuelSoundBank sounds;
+        DuelEffects effects;
         LocalDuelInput first,second;
         double accumulator;
         const float EdgeMargin = .70f;
         float stop,finish,shake;
         bool help;
+        internal bool MenuBlocksInput { get; set; }
+        internal float Finish => finish;
+        internal readonly int[] Hits = new int[2], Damage = new int[2], Best = new int[2];
+        internal void PauseLocal(bool value)
+        {
+            ClearInput();
+            if(value) match.Pause(); else match.Resume();
+        }
 
         public MatchSnapshot State => networkMovement ? networkState : match.Snapshot;
 
@@ -34,45 +48,51 @@ namespace Cd.Duel
         {
             lens=GetComponent<Camera>();
             networkMovement |= System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-duelOnline") >= 0;
-            one=new CloudeView(fighter,"P1 · Cloude");
-            two=new CloudeView(fighter,"P2 · Cloude");
+            var menu = DuelMenu.Instance;
+            if(menu)
+            {
+                // The menu's listener stays live while the battle camera is active.
+                if (TryGetComponent<AudioListener>(out var listener)) listener.enabled = false;
+                networkMovement = menu.OnlineBattle;
+                cpu = menu.Cpu;
+                p1BigFish = menu.Picks[0] == 1;
+                p2BigFish = menu.Picks[1] == 1;
+                menu.ConfigureBattle(this);
+            }
+            else
+            {
+                standaloneMusic = gameObject.AddComponent<DuelMusic>();
+                standaloneMusic.Play(battleMusic, .64f);
+            }
+            one = SpawnFighter(true);
+            two = SpawnFighter(false);
             stageData=new MaterialPropertyBlock();
-            sound=gameObject.AddComponent<AudioSource>();
-            hit=ImpactSound(false);
-            block=ImpactSound(true);
+            effects = new DuelEffects(gameObject, sounds);
             if (networkMovement)
             {
                 match.StartMatch(DuelMovement.Rules);
                 networkState = match.Snapshot;
                 if (hud) hud.Begin(false, networkState);
                 Present(0);
-                DuelMovementSession.Connect(this);
+                if(!menu) DuelMovementSession.Connect(this);
+                else SetNetworkStatus("等待双方加载");
                 return;
             }
             match.EventRaised+=OnCombat;
             Restart();
         }
 
-        static AudioClip ImpactSound(bool guard)
+        CloudeView SpawnFighter(bool isFirst)
         {
-            var clip=AudioClip.Create(guard?"Parry":"Hit",9600,1,48000,false);
-            float[] samples=new float[clip.samples];
-            var random=new System.Random(14);
-            for(int n=0;n<samples.Length;n++)
-            {
-                float t=n/48000f;
-                float body=guard?Mathf.Sin(5450*t)*.4f+Mathf.Sin(8100*t)*.16f:
-                    Mathf.Sin(490*t+22*(1-Mathf.Exp(-55*t)))*.8f;
-                samples[n]=body*Mathf.Exp(-22*t)+((float)random.NextDouble()-.5f)*Mathf.Exp(-72*t);
-            }
-            clip.SetData(samples,0);
-            return clip;
+            bool fish = (!networkMovement || DuelMenu.Instance) && bigFish && (isFirst ? p1BigFish : p2BigFish);
+            if (hud) hud.SetFighter(isFirst, fish);
+            string slot = isFirst ? "P1" : "P2";
+            return new CloudeView(fish ? bigFish : fighter, slot + (fish ? " · BigFish" : " · Cloude"), gameObject.scene);
         }
 
         void OnDestroy()
         {
             match.EventRaised-=OnCombat;
-            Destroy(hit); Destroy(block);
         }
 
         void ClearInput()
@@ -87,14 +107,19 @@ namespace Cd.Duel
             if(!focused) ClearInput();
         }
 
-        void Restart(bool nextRound = false)
+        internal void Restart(bool nextRound = false)
         {
             ClearInput();
             stop=finish=shake=0;
             help=false;
-            sound.Stop();
+            if (standaloneMusic) standaloneMusic.Play(battleMusic, .64f);
+            effects.Reset();
             if (nextRound) match.StartRound();
-            else match.StartMatch(rules);
+            else
+            {
+                for(int i=0;i<2;i++) Hits[i]=Damage[i]=Best[i]=0;
+                match.StartMatch(rules);
+            }
             if (hud) hud.Begin(cpu,State);
             UpdateArenaBounds();
             Present(0);
@@ -111,18 +136,40 @@ namespace Cd.Duel
             float h=(float)Strike.Get(e.Move).Height;
             if (hud) hud.Impact(new Vector3((float)target.X-.16f*source.Facing,h,0),e);
             if (!networkMovement)
+            {
+                var index=e.Source==FighterId.Player?0:1;
+                Damage[index]+=(int)System.Math.Round(e.Amount*100);
+                if(e.Kind==CombatEventKind.Hit) { Hits[index]++; Best[index]=Mathf.Max(Best[index],e.ComboHits); }
                 stop=Mathf.Max(stop,Strike.Get(e.Move).HitStopTicks(guarded)/(float)MatchRules.FramesPerSecond);
+            }
             shake=Mathf.Max(shake,guarded?.013f:e.ComboHits>=4?.072f:e.ComboHits==3?.055f:.043f);
-            sound.PlayOneShot(guarded?block:hit,.72f);
+            effects.Contact(e);
         }
 
         void Update()
         {
-            if (networkMovement) return;
+            if (networkMovement || MenuBlocksInput) return;
             var k=Keyboard.current;
             if(k!=null)
             {
-                if(k.rKey.wasPressedThisFrame || k.tabKey.wasPressedThisFrame)
+                if (!DuelMenu.Instance && bigFish && (k.f2Key.wasPressedThisFrame || k.f3Key.wasPressedThisFrame))
+                {
+                    if (k.f2Key.wasPressedThisFrame)
+                    {
+                        p1BigFish = !p1BigFish;
+                        one.Dispose();
+                        one = SpawnFighter(true);
+                    }
+                    if (k.f3Key.wasPressedThisFrame)
+                    {
+                        p2BigFish = !p2BigFish;
+                        two.Dispose();
+                        two = SpawnFighter(false);
+                    }
+                    Restart();
+                    return;
+                }
+                if(k.rKey.wasPressedThisFrame || (!DuelMenu.Instance && k.tabKey.wasPressedThisFrame))
                 {
                     if(k.tabKey.wasPressedThisFrame) cpu=!cpu;
                     Restart();
@@ -133,9 +180,10 @@ namespace Cd.Duel
                     Restart(nextRound:true);
                     return;
                 }
-                if(k.f1Key.wasPressedThisFrame || k.escapeKey.wasPressedThisFrame)
+                if(!DuelMenu.Instance && (k.f1Key.wasPressedThisFrame || k.escapeKey.wasPressedThisFrame))
                 {
                     help=!help;
+                    if (standaloneMusic) standaloneMusic.Play(battleMusic, help ? .25f : .64f);
                     if (hud) hud.instructions.SetActive(help);
                     if(help) match.Pause(); else match.Resume();
                     ClearInput();
@@ -153,6 +201,11 @@ namespace Cd.Duel
             if (hud) hud.Advance(dt);
             UpdateArenaBounds();
             if(State.IsRoundOver) finish+=dt;
+            if(DuelMenu.Instance && State.Phase==MatchPhase.RoundEnded && finish>=3f)
+            {
+                Restart(nextRound:true);
+                return;
+            }
             float freeze=Mathf.Min(dt,stop);
             stop-=freeze;
             if(State.Phase==MatchPhase.Playing) accumulator+=dt-freeze;
@@ -172,24 +225,38 @@ namespace Cd.Duel
             hud.victory.SetActive(false);
             foreach (var label in hud.GetComponentsInChildren<UnityEngine.UI.Text>(true))
                 if (label.name == "Shortcuts")
-                    label.text = "WASD  移动    J K U I  攻击    H  格挡    空格  脉冲    E  突破";
+                    label.text = DuelMenu.Instance ? "Esc  菜单      /      F1  招式"
+                        : "WASD  移动    J K U I  攻击    H  格挡    空格  脉冲    E  突破";
         }
 
         int lastRoundKey, lastFirstHit, lastSecondHit;
 
-        internal void ShowNetworkFrame(DuelMovement.CombatFrame state, bool host, bool joined)
+        int lastPing = -1;
+        internal void ShowNetworkFrame(DuelMovement.CombatFrame state, bool host, bool joined,
+            MatchSnapshot? predicted, int ping, float? hostActionFrame)
         {
             networkState = state.View();
+            Hits[0]=state.Hits1; Hits[1]=state.Hits2;
+            Damage[0]=state.Damage1; Damage[1]=state.Damage2;
+            Best[0]=state.Best1; Best[1]=state.Best2;
             if (lastRoundKey != state.RoundKey)
             {
                 lastRoundKey = state.RoundKey;
+                effects.Reset();
                 lastFirstHit = lastSecondHit = 0;
                 shake = finish = 0;
                 if (hud)
                 {
                     hud.Begin(false, networkState);
-                    hud.mode.text = joined ? $"联机 {(host ? "P1" : "P2")}   {state.Wins1} - {state.Wins2}" : "P1 等待对手";
+                    lastPing = -1;
+                    if (!joined) hud.mode.text = "P1 等待对手";
                 }
+            }
+            if (hud && joined && ping != lastPing)
+            {
+                lastPing = ping;
+                string delay = ping > 0 ? $"   {ping} ms" : "";
+                hud.mode.text = $"联机 {(host ? "P1" : "P2")}   {state.Wins1} - {state.Wins2}{delay}";
             }
             if (state.FirstHit.Frame > lastFirstHit)
             {
@@ -206,7 +273,7 @@ namespace Cd.Duel
                 Mathf.Max(.1f, lens.aspect));
             float dt = Mathf.Min(.1f, Time.deltaTime);
             if (hud) hud.Advance(dt);
-            Present(dt);
+            Present(dt, predicted, hostActionFrame);
             if (!hud) return;
             if (!joined) hud.intro.alpha = 0;
             if (networkState.IsRoundOver && hud.victory.activeSelf)
@@ -234,10 +301,14 @@ namespace Cd.Duel
             transform.position = position;
         }
 
-        void Present(float dt)
+        void Present(float dt, MatchSnapshot? predicted = null, float? hostActionFrame = null)
         {
-            var a=State.Player; var b=State.Rival;
-            one.Apply(a,b,finish);
+            // Only poses and swing cues follow prediction. HUD, score and contact effects
+            // are driven exclusively by the confirmed frame in ShowNetworkFrame.
+            var visual = predicted ?? State;
+            effects.Observe(visual);
+            var a=visual.Player; var b=visual.Rival;
+            one.Apply(a,b,finish,hostActionFrame);
             two.Apply(b,a,finish);
             ApplyCameraShake(dt);
             if (!lens.orthographic)
@@ -249,7 +320,7 @@ namespace Cd.Duel
             stageData.SetVector("_Feet",new Vector4((float)a.X,(float)a.Y,(float)b.X,(float)b.Y));
             stageData.SetVector("_RingStrength",new Vector4(1+a.Level,1+b.Level,0,0));
             backdrop.SetPropertyBlock(stageData);
-            if (hud) hud.Show(lens,State,dt,finish);
+            if (hud) hud.Show(lens,State,dt,finish,a);
         }
 
         void OnDrawGizmos()

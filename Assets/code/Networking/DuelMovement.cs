@@ -1,44 +1,13 @@
 using Cd.Combat;
 using Fusion;
 using UnityEngine;
+using System.Runtime.InteropServices;
 
 namespace ArenaDemo.Networking
 {
-    // The original movement prefab owns both fighters. Only the host advances combat.
-    public sealed class DuelMovement : NetworkBehaviour
+    // The host alone publishes results. A guest restores this state and replays local inputs.
+    public sealed partial class DuelMovement : NetworkBehaviour
     {
-        public struct Pose : INetworkStruct
-        {
-            public Vector2 Position;
-            public int Facing, Direction, ActionFrame, Level, HpUnits, ChargeTicks;
-            public int ComboHits, CancelFrames;
-            public float Defense, Energy;
-            public FighterStateType State;
-            public MoveId Move;
-
-            internal Pose(FighterSnapshot f)
-            {
-                Position = new Vector2((float)f.X, (float)f.Y);
-                Facing = f.Facing;
-                Direction = f.Direction;
-                ActionFrame = f.ActionFrame;
-                State = f.State;
-                Move = f.Move;
-                Level = f.Level;
-                ComboHits = f.ComboHits;
-                CancelFrames = f.CancelFrames;
-                HpUnits = (int)System.Math.Round(f.Hp * 100);
-                Defense = (float)f.Defense;
-                Energy = (float)f.Token;
-                ChargeTicks = (int)System.Math.Round(f.BreakthroughSeconds * MatchRules.FramesPerSecond);
-            }
-
-            internal FighterSnapshot View() => new FighterSnapshot(Position.x, Position.y,
-                Facing, State, HpUnits / 100.0, Defense, Energy, Move, ActionFrame, Level,
-                ChargeTicks * MatchRules.StepSeconds, direction: Direction,
-                comboHits: ComboHits, cancelFrames: CancelFrames);
-        }
-
         // Keep each side's last confirmed contact across snapshots, including simultaneous hits.
         public struct Contact : INetworkStruct
         {
@@ -51,32 +20,66 @@ namespace ArenaDemo.Networking
                 DamageUnits / 100.0, Move, ComboHits, ComboDamageUnits);
         }
 
+        // The engine-independent combat assembly has no Fusion dependency. Transfer the
+        // 87-word checkpoint, two four-word queues and hit stop as 96 lossless words.
+        public struct ReplayWords : INetworkStruct
+        {
+            public _64 Head;
+            public _32 Tail;
+        }
+
+        [StructLayout(LayoutKind.Explicit)]
+        struct ReplayPacket
+        {
+            [FieldOffset(0)] internal ReplayWords Wire;
+            [FieldOffset(0)] internal RollbackFrame Value;
+        }
+
         public struct CombatFrame : INetworkStruct
         {
-            public Pose First, Second;
+            public int Hits1, Hits2, Damage1, Damage2, Best1, Best2;
+            public int GuestAck, MissingInputs;
+            public ReplayWords Packet;
+            public RollbackFrame Simulation
+            {
+                get => new ReplayPacket { Wire = Packet }.Value;
+                set => Packet = new ReplayPacket { Value = value }.Wire;
+            }
             public Contact FirstHit, SecondHit;
-            public int Frame, RoundKey, Round, Remaining, Wins1, Wins2, EndTicks, HitStop;
-            public MatchPhase Phase;
+            public int RoundKey, EndTicks;
             public PlayerRef Guest;
 
-            internal MatchSnapshot View() => new MatchSnapshot(Phase, Frame, Round, Remaining,
-                First.View(), Second.View(), Wins1, Wins2);
+            public int HitStop => Simulation.HitStop;
+            public int Frame => Simulation.Match.Frame;
+            public int Round => Simulation.Match.RoundNumber;
+            public int Remaining => Simulation.Match.RemainingFrames;
+            public int Wins1 => Simulation.Match.PlayerWins;
+            public int Wins2 => Simulation.Match.RivalWins;
+            public MatchPhase Phase => Simulation.Match.Phase;
+            public FighterCheckpoint First => Simulation.Match.Player;
+            public FighterCheckpoint Second => Simulation.Match.Rival;
+            internal MatchSnapshot View() => Simulation.Match.View();
         }
 
         internal static readonly MatchRules Rules = MatchRules.OnlineDuel;
         internal const int Intermission = 3 * MatchRules.FramesPerSecond;
-        [Networked] public CombatFrame Current { get; private set; }
+        [Networked, Fusion.RenderAttribute(RenderTimeframe.Remote, RenderSource.Latest)]
+        public CombatFrame Current { get; private set; }
         MatchController match;
         DuelMovementSession session;
         InputHistory hostInput, guestInput;
         Contact firstHit, secondHit;
         int roundKey, endTicks, hitStop;
+        int hits1, hits2, damage1, damage2, best1, best2;
 
         struct InputHistory
         {
             NetworkButtons previous;
             DuelInputReceiver receiver;
             public bool Rematch { get; private set; }
+            public int Sequence { get; private set; }
+            public int MissingInputs { get; private set; }
+            public DuelReceiverState State => receiver.Capture();
 
             internal InputFrame Read(NetworkRunner runner, PlayerRef player, int round, bool frozen)
             {
@@ -86,6 +89,7 @@ namespace ArenaDemo.Networking
                     && packet.DuelRound == round;
                 if (valid)
                 {
+                    Sequence = packet.InputSequence;
                     sample = new InputFrame
                     {
                         Left = packet.Move.x < -.5f, Right = packet.Move.x > .5f,
@@ -97,13 +101,17 @@ namespace ArenaDemo.Networking
                     Rematch = packet.WasPressed(FightButton.Rematch, previous);
                     previous = packet.Buttons;
                 }
+                else if (Sequence > 0) MissingInputs++;
                 return receiver.Read(valid, packet.AttackHistory, sample, frozen);
             }
         }
 
         public override void Spawned()
         {
+            if (Marshal.SizeOf<ReplayWords>() != Marshal.SizeOf<RollbackFrame>())
+                throw new System.InvalidOperationException("Rollback packet layout mismatch");
             session = Runner.GetComponent<DuelMovementSession>();
+            AttachRoom();
             Debug.Log($"[Duel] spawned id={Object.Id} rate={Runner.TickRate} role={(Runner.IsServer ? "P1" : "P2")}");
             if (!HasStateAuthority) return;
             match = new MatchController();
@@ -120,6 +128,16 @@ namespace ArenaDemo.Networking
                 DamageUnits = (int)System.Math.Round(e.Amount * 100) };
             if (e.Source == FighterId.Player) firstHit = hit;
             else secondHit = hit;
+            if (e.Source == FighterId.Player)
+            {
+                damage1 += hit.DamageUnits;
+                if (e.Kind == CombatEventKind.Hit) { hits1++; best1 = Mathf.Max(best1,e.ComboHits); }
+            }
+            else
+            {
+                damage2 += hit.DamageUnits;
+                if (e.Kind == CombatEventKind.Hit) { hits2++; best2 = Mathf.Max(best2,e.ComboHits); }
+            }
             hitStop = Mathf.Max(hitStop, Strike.Get(e.Move).HitStopTicks(e.Kind == CombatEventKind.Blocked));
         }
 
@@ -129,20 +147,21 @@ namespace ArenaDemo.Networking
             endTicks = hitStop = 0;
             hostInput = guestInput = default;
             firstHit = secondHit = default;
-            if (newMatch) match.StartMatch(Rules);
+            if (newMatch) { hits1=hits2=damage1=damage2=best1=best2=0; match.StartMatch(Rules); }
             else match.StartRound();
             Publish(guest);
         }
 
         void Publish(PlayerRef guest)
         {
-            var s = match.Snapshot;
             Current = new CombatFrame
             {
-                First = new Pose(s.Player), Second = new Pose(s.Rival),
-                Frame = s.Frame, Guest = guest, RoundKey = roundKey, Round = s.RoundNumber,
-                Remaining = s.RemainingFrames, Phase = s.Phase, Wins1 = s.PlayerWins, Wins2 = s.RivalWins,
-                FirstHit = firstHit, SecondHit = secondHit, EndTicks = endTicks, HitStop = hitStop
+                GuestAck = guestInput.Sequence, MissingInputs = guestInput.MissingInputs,
+                Simulation = new RollbackFrame { Match = match.CaptureOnline(), HitStop = hitStop,
+                    Host = hostInput.State, Guest = guestInput.State },
+                Hits1=hits1, Hits2=hits2, Damage1=damage1, Damage2=damage2, Best1=best1, Best2=best2,
+                Guest = guest, RoundKey = roundKey,
+                FirstHit = firstHit, SecondHit = secondHit, EndTicks = endTicks
             };
         }
 
@@ -152,6 +171,7 @@ namespace ArenaDemo.Networking
             var guest = PlayerRef.None;
             foreach (var player in Runner.ActivePlayers)
                 if (player != Runner.LocalPlayer) { guest = player; break; }
+            if (lobby && !AdvanceRoom(ref guest)) return;
             if (guest != Current.Guest) { Begin(guest, true); return; }
             if (guest == PlayerRef.None) return;
 
@@ -183,21 +203,9 @@ namespace ArenaDemo.Networking
 
         public override void Render()
         {
+            if (lobby && (Room.Phase != RoomPhase.Fighting || !lobby.Seated)) return;
             var state = Current;
             if (state.First.Facing == 0 || !session) return;
-            if (!HasStateAuthority && TryGetSnapshotsBuffers(out var from, out var to, out var alpha))
-            {
-                var reader = GetPropertyReader<CombatFrame>(nameof(Current));
-                var a = reader.Read(from);
-                var b = reader.Read(to);
-                if (a.RoundKey == b.RoundKey && b.RoundKey == state.RoundKey &&
-                    b.Frame >= a.Frame && a.First.Facing != 0)
-                {
-                    state = b;
-                    state.First.Position = Vector2.Lerp(a.First.Position, b.First.Position, alpha);
-                    state.Second.Position = Vector2.Lerp(a.Second.Position, b.Second.Position, alpha);
-                }
-            }
             session.Present(state);
         }
     }

@@ -1,0 +1,49 @@
+using System.Runtime.InteropServices;
+
+namespace Cd.Combat
+{
+    // The online simulation runs at four-byte word boundaries in Fusion. Keep this
+    // a value-only copy: no clip strings, object references or platform-sized bools.
+    [StructLayout(LayoutKind.Sequential, Pack = 4)]
+    public struct DuelCheckpoint
+    {
+        public FighterCheckpoint Player, Rival;
+        public double ArenaHalfWidth, MaxSeparation;
+        public int Frame, RoundNumber, RemainingFrames, PlayerWins, RivalWins, PlayerLeft;
+        public MatchPhase Phase;
+
+        public MatchSnapshot View() => new MatchSnapshot(Phase, Frame, RoundNumber, RemainingFrames,
+            Player.View(), Rival.View(), PlayerWins, RivalWins);
+    }
+
+    [StructLayout(LayoutKind.Sequential, Pack = 4)]
+    public struct FighterCheckpoint
+    {
+        public double X, Y, Defense, Token, Recoil, HitY, Lift;
+        // Frame counts simulation ticks. FighterSnapshot.ActionFrame is a mapped
+        // animation sample and cannot recover a shortened startup or recovery.
+        public int Frame, Facing, Direction, HpUnits, Stun, Recovery, Level, Charge, HoldUntil, RecoveryTicks;
+        public MoveId StrikeId;
+        public FighterStateType State;
+        internal int Flags;
+        internal const int Spent = 1, Linked = 2;
+        internal ComboChain Combo;
+        internal LocalAttackQueue Pending;
+
+        public FighterSnapshot View()
+        {
+            int actionFrame = Frame;
+            var move = MoveId.None;
+            if (State == FighterStateType.Attack)
+            {
+                move = StrikeId;
+                var timing = LocalAttackTiming.For(move);
+                int start = (Flags & Linked) != 0 ? timing.LinkStart : timing.Start;
+                actionFrame = timing.Sample(Strike.Get(move), Frame, start, RecoveryTicks);
+            }
+            return new FighterSnapshot(X, Y, Facing, State, HpUnits / 100.0, Defense, Token,
+                move, actionFrame, Level, Charge / (double)MatchRules.FramesPerSecond,
+                direction: Direction, comboHits: Combo.Hits, cancelFrames: Combo.Window(Frame));
+        }
+    }
+}

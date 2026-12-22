@@ -7,6 +7,9 @@
 | [Cloude](../Assets/Prefabs/Characters/Cloude.prefab) | 原有控制器、12 个动作、43 个表情 | 16 条七节裙链和一条三节飘带。原动作已烘焙服饰曲线，额外惯性默认按 30% 混入 |
 | [CloudeBindPose](../Assets/Prefabs/Characters/CloudeBindPose.prefab) | 同一角色的 A 姿，未挂控制器，可使用 Cloude.controller | 同上。单独使用时可增大 Baked Motion Mix |
 | [BigFish](../Assets/Prefabs/Characters/BigFish.prefab) | A 姿，16 个表情，未挂动作控制器 | 8 条三节裙链和 3 条两节围裙链。围裙跟随相邻前裙，抬腿时前后裙根可避让 |
+| [BigFishCombat](../Assets/Prefabs/Characters/BigFishCombat.prefab) | BigFish 的战斗变体，挂载独立的 [12 段动作和控制器](../Assets/Animations/Characters/BigFish)，待机时眨眼 | 动作包含裙摆和围裙根部旋转，另叠加轻量惯性 |
+
+本地对战使用 BigFishCombat。动作按克劳德的原始节奏转到大肥鱼的骨架，保留目标骨长并校正站立高度。战斗变体使用 [独立材质](../Assets/Materials/Characters/BigFish/Duel) 和 [战斗着色器](../Assets/Shaders/Characters/BigFishDuel.shader)，原始 A 姿预制体仍可单独使用。[操作说明](CloudeDuel.md#切换角色)
 
 两人均使用 Generic 和独立 Avatar。朝向为 +Z，Root 在地面，Hips 控制骨盆。以米为单位，含头发的装配高度约 1.70 米和 1.75 米。身体、四肢、手指共 53 条主骨路径一致。静止角度和身材不同，跨角色复用 Generic 曲线时需校正关节角度和脚底位置。单顶点最多 4 个骨骼权重。保留顶点色和第二套 UV，供克劳德礼服着色器使用。
 
@@ -38,4 +41,4 @@ Cloude 的旧咖色打底裤已替换。两份 Cloude FBX 均省略了被裤身�
 ## 素材说明
 
 - 克劳德的 [头部、原发与角色设计](../Assets/Models/Characters/Cloude/CloudeHairSource.txt) 和 [动作署名](../Assets/Models/Characters/Cloude/CloudeMotionCredits.txt) 随模型保留。角色设计、头部及发片附非商业使用限制。
-- 大肥鱼模型来自 Akazure / 银月风尘，原设参考 ZipZipPipe。[原文件说明](../Assets/Models/Characters/BigFish/BigFishSource.txt) 允许修改，列出商用、付费和内容限制。本次仅接入独立角色资源，未接入战斗场景或绑定格斗动作。用于具体内容、对外发布或另行分发前，请核对原作者的使用范围。
+- 大肥鱼模型来自 Akazure / 银月风尘，原设参考 ZipZipPipe。[原文件说明](../Assets/Models/Characters/BigFish/BigFishSource.txt) 允许修改，禁止商用、付费内容以及涉及血腥、暴力等损害角色形象的内容。对外展示或发布格斗玩法前，请先向作者确认授权范围。

@@ -1,0 +1,19 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e05db496e57ff434fb5fe7cd279da9c6, type: 3}
+  m_Name: CombatSounds
+  m_EditorClassIdentifier: Assembly-CSharp::Cd.Duel.DuelSoundBank
+  punch: {fileID: 8300000, guid: bfe3f182b3b0a9b4aa61ee6bda79c3c9, type: 3}
+  kick: {fileID: 8300000, guid: dceb9426a7ac51a4a957b163f47313c0, type: 3}
+  swing: {fileID: 8300000, guid: 867293d20764a9a499ec01b01b27b2c5, type: 3}
+  guard: {fileID: 8300000, guid: 5604371330e45304d8b8ea7a2783b205, type: 3}
+  freeze: {fileID: 8300000, guid: 5c311255bf1dd224487b246925c042ce, type: 3}

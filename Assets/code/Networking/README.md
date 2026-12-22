@@ -2,9 +2,9 @@
 
 ## 两台 Windows 电脑联机
 
-房主区域默认自动选择。连接超时时，关闭游戏窗口并改选 ASIA 或 UAE 重新建房，朋友使用新码加入。命令行验证可用 `scripts\Test-Network.ps1 -Combat -Headless -HostRegion uae`。
+主菜单版本请使用同一份 `Builds/AI娘的奇妙冒险.exe`，按[好友对战说明](../../../Docs/Adventure.md#和好友对战)操作。所有入口固定连接中国大陆（`cn`），NameServer 为 `ns.photonengine.cn`。以下命令适用于重新构建的独立测试版。命令行验证可用 `scripts\Test-Network.ps1 -Combat -Headless -HostRegion cn`。
 
-两人分别解压同一份 `Builds/DuelCombo2-Win64.zip`，运行 `DuelLobby.exe`。房主创建房间，切回启动器复制房间码。朋友粘贴完整房间码加入。两人的电脑都要能连接 Photon，启动器会自动使用房主所选区域。连招版使用 Combo2 房间前缀，两人需使用同一版。
+两人分别解压同一份 `Builds/DuelCombo2-Win64.zip`，运行 `DuelLobby.exe`。房主创建房间，切回启动器复制房间码。朋友粘贴完整房间码加入。两人的电脑都要能连接 Photon 中国区。连招版使用 Combo2 房间前缀，两人需使用同一版。
 
 - 双方都用 A / D 移动，W 跳跃，S 下蹲，H 格挡。松开格挡，按 J 刺拳、K 正踢、U 重直拳、I 回旋踢，空格消耗 50 能量释放脉冲。
 - 满 100 能量后按住 E 蓄力 3 秒完成突破，伤害增加 20%，跨小局保留。
@@ -22,9 +22,13 @@
 
 ## 战斗同步
 
-启动器传入 `-duelOnline` 和 `-networkRoom`，房主使用 `-networkHost`，客人通过 `-networkRegion` 进入相同区域。双方各自采集本机按键，由 `FusionFightingInputBridge` 提交输入。房主在 `Resources/DuelMovement` 对局对象中按 PlayerRef 读取双方输入，使用同一份 `MatchController` 每秒推进 60 次。只有房主计算碰撞、命中和结算。网络缺帧最多沿用 3 Tick 持续输入。每个输入包使用 DuelRound 区分小局。AttackHistory 记录按键序号和最近两次攻击，在之后最多 3 个 Tick 内携带，房主按顺序接收并去重。格挡、切出游戏和跨局时清理预存攻击。
+启动器传入 `-duelOnline` 和 `-networkRoom`，房主使用 `-networkHost`，中国区由游戏固定，启动参数不能覆盖。新联网版本使用独立的 `Duel-Rollback-1` 协议版本。双方各自采集本机按键，由 `FusionFightingInputBridge` 提交输入。房主在 `Resources/DuelMovement` 对局对象中按 PlayerRef 读取双方输入，使用 `MatchController` 每秒推进 60 次。网络缺帧最多沿用 3 Tick 持续输入。每个输入包使用 DuelRound 区分小局。AttackHistory 记录按键序号和最近两次攻击，在之后最多 3 个 Tick 内携带，房主按顺序接收并去重。
 
-每份 `CombatFrame` 记录连招段数、剩余衔接帧、累计有效伤害、双方姿态、招式、百分之一单位的生命、防御、能量、突破、剩余时间、比分和回合阶段。按来源分别保留一次最近命中，显示层以小局序号和命中帧去重。命中停顿由 `Strike.HitStopTicks` 配置，计时器继续走，双方角色冻结，停顿期间按顺序保留最多两次攻击，恢复后每个战斗帧最多处理一招。客户端插值显示对局位置，当前不进行客户端预测，高延迟时操作反馈可能滞后。
+房主用 `CombatFrame` 发布已确认状态和客机输入序号。内含 96 个 32 位字的回滚数据，保存双方完整战斗状态、输入接收队列和命中停顿。每个角色的逻辑动作帧与显示动画帧分开，保证连招、硬直、浮空及冷却能从任意确认帧继续。命中停顿期间照常采集输入，恢复后依序处理。
+
+客机在 `DuelRollback` 中保存最近 64 个输入及推演后的双方状态。对手未到达的输入仅延续方向、格挡等持续操作。每次收到新的房主帧，从该帧还原并重演尚未处理的客机输入。菜单、失焦、换局或超出历史长度时放弃旧预测。位置平滑只影响显示。房主保留最终裁定权，客机模拟不能更改比分、血量或重复触发已确认的打击音效。
+
+客机战斗日志的 `[Rollback]` 行显示近期 RTT 范围、渲染帧率、连接路径和本局重算统计。`pending` 是待确认帧数，`rewinds` 是恢复后重算的次数，`corrections` 表示已预测姿态与确认帧有差异。`overflow` 记录历史超限，`missingInputTicks` 是房主缺少客机输入的时钟步数，`skippedViewTicks` 是显示跳过的模拟帧，`lostStateGroups` 来自 Fusion 的状态分片丢失统计。这些指标不能直接换算成线路丢包率。
 
 以下方块示例和单角色模板独立于上述战斗模式。
 

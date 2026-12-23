@@ -53,7 +53,7 @@ namespace InfiniteRice
                 int sign=support?1:-1;
                 float after=Max(0,f-77);
                 float release=Ease(75.6f+i*.36f,79.4f+i*.5f,f);
-                V loc=support?new V(.161f-.009f*tighten,-.0325f+.004f*drive,.058f+.012f*drive):
+                V loc=support?new V(.161f-.009f*tighten,-.0325f+.004f*drive-.0019f*Pulse(f,39,5.5f),.058f+.012f*drive):
                     new V(-.192f-.0044f*tighten,.029f+.004f*tighten,.019f-.007f*drive);
                 V contact=center+turn*(loc*scale);
                 Q facing;
@@ -199,28 +199,15 @@ namespace InfiniteRice
             var thumb=fingers[1,4,0];
             thumb.rotation=Q.AngleAxis(8*Pulse(f,252,4)-7*Pulse(f,261,3)+11*Pulse(f,282,2.2f),across)*thumb.rotation;
             if(f>=255&&f<272){
-                float pull=Ease(261.6f,265,f);
-                var target=V.Lerp(Read(f).cheek+actor.position,MouthPoint+V.back*.004f,pull)
-                    +V.back*.015f*Sin(PI*pull);
-                float touch=Ease(257.65f,260.5f,f)*(1-Ease(265.6f,269.5f,f));
-                Reach(1,wrist.position+touch*(target-GrainOnTip),wrist.rotation,RightPole);
                 float look=Ease(255,258.5f,f)*(1-Ease(263,267,f));
                 var gaze=Q.Euler(-4*look,5*look,0);
                 foreach(var side in Signs){
                     var eye=rig[side>0?"目.L":"目.R"];
                     eye.rotation=gaze*eye.rotation;
                 }
-                skin.SetBlendShapeWeight(mouth,Clamp(skin.GetBlendShapeWeight(mouth)+12*Pulse(f,265,1.6f),0,100));
-            }
-            if(f>=275){
-                float swing=Pulse(f,281.35f,1.9f);
-                float settle=Pulse(f,284,2.7f);
-                float roll=Ease(280.6f,284.2f,f);
-                var orient=Q.AngleAxis(-11*roll,wrist.position-limbs[1,1].position)
-                    *Q.Euler(-3*settle,0,5*swing-2*settle)*wrist.rotation;
-                Reach(1,wrist.position+V.left*.07f*swing,orient,RightPole);
             }
             if(f<259||f>267&&f<277)SoftenWrist(1-Ease(275,277,f));
+            DirectHand(f);
         }
     }
 
@@ -230,17 +217,11 @@ namespace InfiniteRice
             if(a>265.6f&&a<270.8f)rig.Swallow(a);
             Enable(cheek,a<266.65f);
             if(a>=266.65f)return;
-            V chip=rig.Read(a).cheek+fish.localPosition;
+            V chip=rig.CheekPoint;
             var carried=V.Lerp(chip,rig.GrainOnTip,S(260.5f,261,a));
             cheek.position=V.Lerp(carried,rig.MouthPoint+V.forward*.012f,S(265,266.6f,a));
             cheek.rotation=Q.Euler(35,-29,17+31*S(260,266,a));
             cheek.localScale=V.one*1.12f*(1-S(266,266.65f,a));
-        }
-        void FaceCamera(float f,ref V7Performance.Shot lens){
-            if(f>=275){
-                lens.mm*=.88f+.1f*S(280,285,f);
-                lens.aim=(lens.aim+V.up*.039f*(1-S(279,283,f))).normalized;
-            }
         }
     }
 }

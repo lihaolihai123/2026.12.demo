@@ -73,6 +73,7 @@ namespace InfiniteRice
             camera=new Shot[r.ReadInt32()];
             starts=new int[r.ReadInt32()];labels=new string[starts.Length];
             for(int i=0;i<starts.Length;i++){starts[i]=r.ReadInt32();labels[i]=Text();}
+            InstallPortraitNames();
             bones=new Bone[r.ReadInt32()];
             var driven=new HashSet<Transform>();
             for(int i=0;i<bones.Length;i++){
@@ -169,6 +170,7 @@ namespace InfiniteRice
             for(int i=0;i<2;i++){
                 fingers[i,4,0].localRotation=thumbs[i,0];fingers[i,4,2].localRotation=thumbs[i,1];
             }
+            StageBody(f);
             AnimateHands(f);
             float surprise=Pulse(f,36,4), dip=Pulse(f,109,8), chew=Pulse(f,268,2.5f);
             void Add(int index,float amount)=>skin.SetBlendShapeWeight(index,Clamp(skin.GetBlendShapeWeight(index)+amount,0,100));
@@ -185,6 +187,7 @@ namespace InfiniteRice
                 var ear=rig[side>0?"ear.L.001":"ear.R.001"];
                 ear.localRotation*=Q.Euler(0,side*(-10*surprise+5*chew),2*breath);
             }
+            Expression(f);
             lightFrame.Apply();
         }
         static readonly int[] Signs={-1,1};
@@ -192,6 +195,7 @@ namespace InfiniteRice
         public void RememberHead(){
             headBind=Q.Inverse(actor.rotation)*rig["頭"].rotation;
             Calibrate();
+            BindPortrait();
             for(int i=0;i<2;i++){
                 string side=i==0?".L":".R";
                 thumbs[i,0]=rig["親指０"+side].localRotation;thumbs[i,1]=rig["親指２"+side].localRotation;

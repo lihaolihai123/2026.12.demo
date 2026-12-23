@@ -44,7 +44,7 @@ namespace InfiniteRice
             {273,-.112f},{286,-.016f}
         };
         static float Blend(float a,float b,float n)=>SmoothStep(0,1,InverseLerp(a,b,n));
-        static float Curve(float[,] track,float n,int col=1){
+        internal static float Curve(float[,] track,float n,int col=1){
             int last=track.GetLength(0)-1,i=0;
             while(i+1<last&&n>track[i+1,0])i++;
             float Slope(int l,int r)=>(track[r,col]-track[l,col])/(track[r,0]-track[l,0]);
@@ -166,17 +166,27 @@ namespace InfiniteRice
             V axis=(aim-thigh.position).normalized;
             float length=Min(v.magnitude+w.magnitude-.0001f,(aim-thigh.position).magnitude);
             float d=(length*length+v.sqrMagnitude-w.sqrMagnitude)/(2*length);
-            V pole=V.ProjectOnPlane(new V(s*Lerp(.05f,.38f,step),0,-1),axis).normalized;
+            V pole=V.ProjectOnPlane(new V(s*Lerp(.05f,.38f-.26f*Blend(134,150,n)*(1-Blend(216,234,n)),step),0,-1),axis).normalized;
             V joint=axis*d+pole*Sqrt(Max(0,v.sqrMagnitude-d*d));
             thigh.rotation=Q.FromToRotation(v,joint)*thigh.rotation;
             knee.rotation=Q.FromToRotation(foot.position-knee.position,axis*length-joint)*knee.rotation;
             foot.rotation=face;
+        }
+        // Maintain the launch velocity at the fingers while keeping the apex
+        // below the upper edge of the closer, uninterrupted camera move.
+        static float CappedArc(float t){
+            float h=5.3f*t*(1-t);
+            return h/Pow(1+Pow(h/.57f,3),1f/3f);
         }
         void Flight(float f,ref Shot b){
             b.size=.77f;
 
             float n=2*f-1;
             if(n<153){
+                // Draw the bowl in under the chin before the two handed throw.
+                float gather=Blend(64,84,n)*(1-Blend(108,143,n));
+                b.bowl.x=Lerp(b.bowl.x,-.004f,gather);
+                b.bowl.y+=.017f*gather;
                 if(n>=136){
                     float t=Clamp01((n-143)/10);
                     float loaded=Lerp(.959f,camera[152].bowl.y,.33f*t+.08f*t*t+.59f*t*t*t);
@@ -192,7 +202,7 @@ namespace InfiniteRice
             V finish=Rise+Cant*V.up*off;
             if(n<239){
                 float t=(n-153)/86;
-                V c=V.Lerp(start,finish,t)+V.up*(5.13f*t*(1-t));
+                V c=V.Lerp(start,finish,t)+V.up*(CappedArc(t));
                 c+=new V(.045f,0,.099f)*t*Exp(-8*t);
                 b.turn=Q.Slerp(Q.identity,Cant,t)*Q.AngleAxis(-360*t,V.right)*Q.Slerp(camera[152].turn,Q.Euler(0,-102,0),t);
                 b.bowl=c-b.turn*V.up*off;
@@ -200,8 +210,9 @@ namespace InfiniteRice
             }
             float dt=n-239;
             float phase=Blend(0,9.6f,dt);
-            float after=Max(0,dt-7);
-            float height=dt<=7?.039f*dt+.0135f*dt*dt:.9345f+.228f*after+.00343f*after*after;
+            // Remain in the low-angle two-shot until the overhead cut.
+            float height=dt<=5?.039f*dt+.0135f*dt*dt:
+                .5325f+1.02f*(1-Exp(-.171f*(dt-5)))+.092f*(dt-5)*Blend(5,11,dt);
             // Resolve the first part of the stroke against the two load patches.
             height+=.0028f*Blend(0,.15f,dt)*(1-Blend(.30f,.66f,dt))-.009f*Blend(.5f,1,dt)*(1-Blend(1,3,dt));
             V center=finish+new V(-.07f,0,.064f)*Blend(0,9,dt)+V.up*height;

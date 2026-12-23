@@ -16,7 +16,7 @@ namespace InfiniteRice
     [DisallowMultipleComponent,RequireComponent(typeof(PlayableDirector))]
     public sealed partial class RiceFinisher:MonoBehaviour
     {
-        public const float Duration=12.6f, Contact=119f/30f, Impact=333f/30f;
+        public const float Duration=15.4f, Contact=101f/30f, Impact=417f/30f;
         [Header("Performance")]
         public GameObject bigFish;
         public TextAsset curves;
@@ -28,13 +28,14 @@ namespace InfiniteRice
         public Camera Lens {get;private set;}
         public bool Playing {get;private set;}
         public float Seconds{get;private set;}
-        public float Frame=>Min(378,Seconds*30+1);
+        public float Frame=>Min(462,Seconds*30+1);
         public event Action TailStrike,GroundStrike,Completed;
         public string ShotName{
             get{
                 if(rig==null)return "";
                 int i=rig.starts.Length-1;
-                while(i>0&&rig.starts[i]>Frame+.0001f)i--;
+                float source=SourceFrame(Frame);
+                while(i>0&&rig.starts[i]>source+.0001f)i--;
                 return rig.labels[i];
             }
         }
@@ -60,7 +61,7 @@ namespace InfiniteRice
         public void TrackTime(Part channel,float frame){
             if(!sampling)return;
             float time=frame*2;
-            frames[(int)channel]=Abs(time-Round(time))<.00025f?Round(time)*.5f:frame;
+            frames[(int)channel]=SourceFrame(Abs(time-Round(time))<.00025f?Round(time)*.5f:frame);
             ActiveTracks|=1<<(int)channel;
         }
         T Own<T>(T obj) where T:UnityEngine.Object {obj.hideFlags=HideFlags.DontSave;pool.Add(obj);return obj;}
@@ -90,9 +91,14 @@ namespace InfiniteRice
             if(!Playing||speed<=0||Time.frameCount==firstFrame)return;
             Advance(Time.unscaledDeltaTime*speed);
         }
+        // Keep sub-frame time between updates so 60 Hz playback crosses each
+        // contact on the same tick as an explicit seek to the rendered frame.
+        double elapsed;
         void Advance(float dt){
             float old=Seconds;
-            Seek(old+dt);
+            double next=elapsed+dt;
+            Seek((float)next);
+            elapsed=System.Math.Min(next,Duration);
             if(old<Contact&&Seconds>=Contact)TailStrike?.Invoke();
             if(old<Impact&&Seconds>=Impact)GroundStrike?.Invoke();
             if(Seconds>=Duration){
@@ -182,9 +188,11 @@ namespace InfiniteRice
         public void Seek(float seconds){
             Prepare();
             Seconds=Clamp(seconds,0,Duration);
+            elapsed=Seconds;
             ActiveTracks=0;
             float end=Min(Seconds,Duration-.0001f);
-            for(int i=0;i<6;i++)frames[i]=1+end*30;
+            float fallback=SourceFrame(1+end*30);
+            for(int i=0;i<6;i++)frames[i]=fallback;
             if(clock.playableAsset){
                 sampling=true;
                 clock.time=end;
@@ -227,10 +235,7 @@ namespace InfiniteRice
             sky.position=Lens.transform.position;
             float aspect=Max(.33f,Lens.aspect);
             float sensor=Max(20.25f,36/aspect);
-            // Leave room for the breaching whales; keep a little air above the cap.
-            float margin=stage==0?1.04f+.089f*(1-S(54,70,f))+.052f*S(244,247,f)+.048f*(S(244,245,f)-S(254,255,f)):
-                1;
-            Lens.fieldOfView=2*Atan(.5f*sensor*margin/lens.mm)*Rad2Deg;
+            Lens.fieldOfView=2*Atan(.5f*sensor/lens.mm)*Rad2Deg;
             float v=frames[(int)Part.Vessel];
             Shot shot=rig.Read(v);
             if(f<131)shot.bowl.y+=.0306f;

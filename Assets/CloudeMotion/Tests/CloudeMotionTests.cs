@@ -130,12 +130,19 @@ namespace Cloude.Motion.Checks
             Assert.Greater(At(.87f).dip-At(1).dip,.11f);
         }
 
-        [Test] public void OnlyPalmTechniquesReleaseTheFist()
+        [Test] public void HandsReleaseForPalmTechniquesAndFloorContact()
         {
             foreach(MotionId id in Enum.GetValues(typeof(MotionId)))
             {
                 for(int i=0;i<=20;i++){
                     var p=Choreography.Read(id,i/20f,i*.19f);
+                    if(id is MotionId.Down or MotionId.Recover){
+                        if(id==MotionId.Down && i==20 || id==MotionId.Recover && i==0){
+                            Assert.Less(p.near.curl,.33f);
+                            Assert.Less(p.far.curl,.33f);
+                        }
+                        continue;
+                    }
                     if(id is not (MotionId.Lunge or MotionId.Palm or MotionId.Parry) || i==0 || i==20)
                         Assert.Greater(p.far.curl,.97f,id.ToString());
                     if(id is not (MotionId.Lunge or MotionId.AirPalm) || i==0 || i==20)
@@ -278,10 +285,42 @@ namespace Cloude.Motion.Checks
             Assert.That(Height(hips),Is.InRange(.115f,.24f));
             Assert.That(Height(head),Is.InRange(.11f,.265f));
             Assert.Greater((hips.position.x-head.position.x)*facing,.43f);
+            var support=joints.Single(j=>j.name==(facing>0?"手首.R":"手首.L"));
+            var opposite=joints.Single(j=>j.name==(facing>0?"手首.L":"手首.R"));
+            Assert.That(Height(support),Is.InRange(.04f,.12f));
+            Assert.That(Height(opposite),Is.InRange(.045f,.16f));
+            rig.Sample(MotionId.Recover,.26f,1.41f,facing);
+            Vector3 plant=support.position;
+            for(int i=27;i<=33;i++){
+                rig.Sample(MotionId.Recover,i/100f,1.46f+i/100f,facing);
+                Assert.That(Height(support),Is.InRange(.034f,.067f));
+                Assert.Less(Vector3.Distance(plant,support.position),.009f);
+            }
             rig.Sample(MotionId.Recover,.55f,1.62f,facing);
             Assert.Greater(Height(head),Height(hips)+.3f);
             SamePose(MotionId.Recover,MotionId.Breathe);
             Assert.Greater(Height(head),1.31f);
+        }
+
+        [TestCase(1)]
+        [TestCase(-1)]
+        public void ArmAndKneeChainsStayContinuousDuringTheRehearsal(int facing)
+        {
+            var moving=joints.Where(j=>j.name.StartsWith("腕.") || j.name.StartsWith("ひじ.") ||
+                j.name.StartsWith("手首.") || j.name.StartsWith("ひざ.")).ToArray();
+            Assert.GreaterOrEqual(moving.Length,8);
+            var previous=new Quaternion[moving.Length];
+            for(int frame=0;frame<=Mathf.RoundToInt(Rehearsal.Duration*60);frame++){
+                float now=frame/60f;
+                var cue=Rehearsal.At(now);
+                rig.Apply(Rehearsal.Pose(cue,(now-cue.start)/cue.length,now),facing);
+                for(int i=0;i<moving.Length;i++){
+                    var current=moving[i].localRotation;
+                    if(frame>0 && Quaternion.Angle(previous[i],current)>50)
+                        Assert.Fail($"{cue.action} frame {frame} abrupt change on {moving[i].name}");
+                    previous[i]=current;
+                }
+            }
         }
 
         [Test] public void StandaloneSceneHasNoGameDriverAndCoversEveryCue()

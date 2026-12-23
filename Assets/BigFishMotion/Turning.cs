@@ -1,125 +1,117 @@
 using UnityEngine;
 using static UnityEngine.Mathf;
+using static MotionKinematics.Timing;
 using static BigFish.Motion.MotionId;
+using MotionKinematics;
+using Pose=BigFish.Motion.FishPose;
 
 namespace BigFish.Motion
 {
     public static partial class Choreography
     {
-        static readonly Track StepYaw=new((0,0),(.09f,-3),(.255f,23),(.45f,84),
-            (.54f,106),(.74f,168),(.83f,184),(1,180));
-        static readonly Track SweepYaw=new((0,0),(.116f,-19),(.201f,3),(.355f,137),
-            (.432f,181),(.529f,212),(.695f,328),(.798f,368),(.934f,359),(1,360));
+        public static float Stride(MotionId id)=>id switch {
+            StepIn=>.305f, StepOut=>-.305f,
+            Rush or HeadRush=>.64f, Retreat=>-.64f, _=>0
+        };
 
-        static HandGoal SwapHand(HandGoal h)
-        {
-            h.side=-h.side;h.inward=-h.inward;h.roll=-h.roll;
-            return h;
-        }
-        static FootGoal SwapFoot(FootGoal f)
-        {
-            f.turn=-f.turn;return f;
-        }
-        static FishPose Opposite(FishPose p)
-        {
-            p.exchange=1;p.shift=-p.shift;p.pelvis=-p.pelvis;p.bank=-p.bank;
-            p.open=-p.open;p.tilt=-p.tilt;p.look=-p.look;p.cant=-p.cant;
-            p.sway=-p.sway;p.spin=-p.spin;p.sweep=-p.sweep;p.gaze=-p.gaze;
-            p.carry=-p.carry;p.drag=-p.drag;
-            (p.near,p.far)=(SwapHand(p.far),SwapHand(p.near));
-            (p.lead,p.back)=(SwapFoot(p.back),SwapFoot(p.lead));
-            return p;
-        }
+        public static float Advance(MotionId id,float t)=>Footwork.Travel(t,id is Rush or Retreat or HeadRush);
 
-        // A crossing step is solved in stage space. The planted shoe stays at
-        // its contact point until it unloads, even when the hips have passed it.
-        static FootGoal CrossStep(int side,float yaw,float phase,float height)
+        static void Turn(ref Pose p,float t)
         {
-            float a=side==1?.128f:-.162f;
-            float b=side==1?.162f:-.128f;
-            float k=side==1?-6:29;
-            float f=Lerp(a,b,phase)+side*.058f*height;
-            float depth=side*Lerp(side==1?.119f:.118f,side==1?-.118f:-.119f,phase);
-            float angle=yaw*Deg2Rad;
-            float x=f*Cos(angle)-depth*Sin(angle);
-            float z=f*Sin(angle)+depth*Cos(angle);
-            float local=side==1?Lerp(k,151,phase)-yaw:Lerp(k,186,phase)-yaw;
-            // Heel lift is small at the pivots, with a separate unload for each leg.
-            float shoeYaw=Lerp(Clamp(local,-32,34),local,.18f);
-            return new FootGoal(x,(side==1?.068f:.093f)*height,z*side,
-                (side==1?14:20)*height,shoeYaw,Lerp(side==1?.24f:.5f,side==1?.5f:.24f,phase));
-        }
+            float exchange=S(t,.114f,.831f),flip=1-2*exchange;
+            float head=S(t,.017f,.571f),ribs=S(t,.066f,.722f);
+            float load=Pulse(t,0,.191f,.492f),catchStep=Pulse(t,.43f,.712f,1);
+            float whip=Pulse(t,.11f,.48f,.87f),settle=Pulse(t,.61f,.83f,1);
+            float yaw=180*exchange;
+            p.heading=yaw; p.exchange=exchange;
+            p.look=Lerp(p.look,180-p.look,head)-yaw;
+            p.gaze=p.gaze*flip+10*Pulse(t,.001f,.127f,.51f);
+            p.open=Lerp(p.open,180-p.open,ribs)-yaw;
+            p.pelvis=p.pelvis*flip-10*whip;
+            p.forward+=.026f*(catchStep-load);
+            p.shift=p.shift*flip-.033f*load+.043f*catchStep;
+            p.dip+=.046f*load+.036f*catchStep-.016f*whip;
+            p.nod+=4*load-5*whip;
+            p.bank=p.bank*flip-4*load+3*catchStep;
+            p.tilt=p.tilt*flip+8*whip-4*settle;
+            p.cant=p.cant*flip-5*whip;
+            p.blink=Max(p.blink,.72f*Pulse(t,.068f,.144f,.241f));
 
-        static FishPose Turn(MotionId id,float t,float clock)
-        {
-            bool sweep=id==TailSweep;
-            var a=Read(Breathe,t,clock);
-            var b=Opposite(a);
-            float s=sweep?SweepYaw.At(t):StepYaw.At(t);
-            float first=sweep?Ease(t,.168f,.427f):Ease(t,.109f,.792f);
-            float last=sweep?Ease(t,.502f,.781f):0;
-            float arc=first-last;
-            var p=FishPose.Blend(a,b,arc);
-            p.heading=s;
-            float pivot=sweep?Ease(t,.14f,.478f):t;
-            float reverse=sweep?Ease(t,.48f,.838f):0;
-            float cross=Ease(pivot,.093f,.49f);
-            float step=Ease(pivot,.49f,.863f);
-            float lift=Beat(pivot,.088f,.309f,.49f);
-            float up=Beat(pivot,.49f,.679f,.884f);
-            if(!sweep || t<.48f){
-                float ankleYaw=sweep?Lerp(s,180,Ease(t,.421f,.48f)):s;
-                p.lead=CrossStep(1,ankleYaw,cross,lift);
-                p.back=CrossStep(-1,ankleYaw,step,up);
-            }else{
-                // The second step follows through in the same direction.
-                float rise=Beat(t,.48f,.629f,.767f);
-                float trail=Beat(t,.49f,.688f,.86f);
-                p.lead=b.lead.To(a.lead,reverse);
-                p.back=b.back.To(a.back,reverse);
-                p.lead.up=.156f*trail;p.lead.pitch=32*trail;
-                p.back.up=.048f*rise;p.back.pitch=18*rise;
-                p.lead.reach-=.07f*trail;
-                p.back.reach+=.054f*rise;
-                p.dip-=.062f*rise;
+            HandGoal CrossBody(HandGoal a,HandGoal b,float u,int sign)
+            {
+                b.side*=-1; b.roll*=-1; b.inward*=-1;
+                var h=a.To(b,u);
+                h.reach-=.094f*whip;
+                h.side+=.073f*whip*sign;
+                h.up+=sign*.062f*whip-.032f*catchStep;
+                return h;
             }
-            float wind=sweep?Beat(t,0,.126f,.246f):Beat(t,0,.142f,.34f);
-            float brake=sweep?Beat(t,.658f,.812f,.96f):Beat(t,.578f,.774f,.95f);
-            float shift=Beat(pivot,.04f,.316f,.55f)-Beat(pivot,.444f,.672f,.89f);
-            float hit=sweep?Arc(t,.29f,.426f,.467f,.673f):0;
-            float flow=Sin(PI*pivot)+Sin(PI*reverse);
-            float follow=sweep?Beat(t,.712f,.855f,1):Beat(t,.673f,.843f,1);
-            p.dip+=.041f*wind+.042f*flow+.026f*brake+.033f*hit;
-            p.forward-=.027f*wind+.018f*flow;
-            p.shift-=.032f*shift;
-            p.bank+=3*shift;p.tilt-=4*shift;
-            p.lean+=6*wind-2*flow+5*brake+17*hit;
-            p.nod+=5*wind-3*flow+5*brake;p.cant+=4*wind-6*brake;
-            // Spot the next facing before the belt line crosses the camera.
-            float eyes=sweep?Beat(t,.087f,.219f,.365f)+Beat(t,.44f,.58f,.75f):Beat(t,0,.248f,.55f);
-            float chest=sweep?Beat(t,.102f,.253f,.417f)+Beat(t,.477f,.607f,.797f):Beat(t,.04f,.326f,.585f);
-            p.look+=24*eyes-7*brake;
-            p.gaze+=11*eyes-6*brake;
-            p.open+=13*chest-6*brake;
-            p.pelvis-=6*wind;
-            p.spin+=-15*flow+6*follow;
-            p.sway-=6*shift;p.flare+=(sweep?15:5)*flow+5*hit;
-            p.carry-=22*flow-9*follow;
-            p.drag-=26*flow-8*follow;
-            p.tail+=12*wind-7*flow+9*brake;
-            p.crest+=15*wind-11*flow+10*follow;
-            p.lag=(sweep?-52:-39)*flow+13*follow;
-            p.straight=hit;
-            p.sweep+=12*wind-9*brake;
-            float free=Clamp01(flow+.65f*hit);
-            float span=sweep?.35f:.253f;
-            p.far=p.far.To(new(.219f,.132f,span,14,.37f,.68f,.55f),free);
-            p.near=p.near.To(new(.165f,.046f,-span,-29,.49f,.63f,.50f),free);
-            p.far.up+=.042f*shift;
-            p.near.angle+=15*brake-10*shift;
-            p.far.fan+=.57f*hit;p.near.fan+=.47f*hit;
-            p.mouth+=.24f*hit;p.brow+=.21f*hit;
-            return p;
+            var near=p.near;
+            p.near=CrossBody(near,p.far,S(t,.27f,.819f),-1);
+            p.far=CrossBody(p.far,near,S(t,.13f,.69f),1);
+
+            FootGoal Place(int sign,FootGoal a,FootGoal b)
+            {
+                bool lead=sign>0;
+                var v=Footwork.PivotShoe(t,yaw,lead,a.reach,b.reach,a.width*sign,b.width*sign,.079f);
+                float swivel=lead?S(t,.055f,.52f):S(t,.308f,.917f);
+                return new FootGoal(-v.z,Max(0,v.y),v.x*sign,0,
+                    Lerp(a.turn,180-b.turn,swivel)-yaw,Lerp(a.outward,b.outward,swivel));
+            }
+            var first=p.lead;
+            p.lead=Place(1,first,p.back); p.back=Place(-1,p.back,first);
+            p.sway*=flip; p.carry*=flip;
+            p.sweep=p.sweep*flip-58*whip+25*settle;
+            Follow(ref p,.34f*whip,-1.3f*whip+.62f*settle,-1.43f*catchStep+.44f*settle);
+        }
+
+        static void Move(ref Pose p,MotionId id,float t)
+        {
+            bool attack=id==HeadRush,fast=attack||id==Rush||id==Retreat;
+            int dir=id==StepOut||id==Retreat?-1:1;
+            float travel=Advance(id,t);
+            float length=Stride(id);
+            float first=S(t,.02f,fast?.48f:.455f);
+            float second=S(t,fast?.28f:.485f,fast?.855f:.943f);
+            float pass=Sin(first*PI),close=Sin(second*PI);
+            float front=Pulse(t,0,.216f,.516f),land=Pulse(t,.369f,.669f,1);
+            float drive=Pulse(t,0,fast?.36f:.406f,.954f);
+            float delay=Pulse(t,.19f,.63f,1);
+            FootGoal Swing(FootGoal foot,bool goesFirst)
+            {
+                float step=goesFirst?first:second;
+                float arc=goesFirst?pass:close;
+                foot.reach+=length*(step-travel);
+                foot.up=arc*(fast?(goesFirst?.091f:.121f):.059f);
+                foot.pitch=arc*(goesFirst?-11:19)*dir;
+                foot.turn+=arc*(goesFirst?-9:8);
+                return foot;
+            }
+            p.lead=Swing(p.lead,dir==1);
+            p.back=Swing(p.back,dir==-1);
+            p.forward+=(fast?.058f:.013f)*(drive-delay)*dir;
+            p.shift+=.023f*(close-pass)*dir;
+            p.dip+=fast?.121f*front+.087f*land+.028f*drive:.034f*(front+land)-.017f*close;
+            p.pelvis+=dir*(pass-close)*7;
+            p.open+=dir*(close-pass)*12;
+            p.tilt+=dir*(pass-close)*6;
+            p.lean+=dir*(fast?19:6)*drive-4*land;
+            p.nod+=dir*(fast?6:2)*drive;
+            p.near.reach+=.059f*dir*(pass-close); p.far.reach-=.057f*dir*(pass-close);
+            p.near.up-=.032f*pass; p.far.up+=.021f*close;
+            if(fast){
+                p.near=p.near.To(new HandGoal(-.14f,-.089f,-.342f,-36,1,.59f),drive);
+                p.far=p.far.To(new HandGoal(.237f,.217f,.129f,54,1,.4f,1.4f,.056f),drive);
+                p.back.pitch+=dir>0?19*front:0;
+                p.flare+=7*drive; p.cloth-=4*drive;
+            }
+            if(attack){
+                float hit=Throw(t,.152f,.4f)*(1-S(t,.455f,.822f));
+                p.open-=24*hit; p.lean+=24*hit; p.nod+=35*hit; p.cant-=10*hit;
+                p.far=p.far.To(new HandGoal(-.083f,-.091f,.397f,-34,1,.61f),hit);
+                p.blink=Max(p.blink,Hold(t,.27f,.372f,.484f,.63f)); p.pout+=.51f*hit;
+            }
+            Follow(ref p,dir*(fast?1.12f:.39f)*(drive-.88f*land),.28f*(pass-close),dir*.46f*(front-delay));
         }
     }
 }

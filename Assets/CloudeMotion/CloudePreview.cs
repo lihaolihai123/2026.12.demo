@@ -60,7 +60,10 @@ namespace Cloude.Motion
         // show the reverse step on the second beat of the same idle cycle.
         Rehearsal.Cue Single(float seconds)
         {
-            if(solo!=MotionId.Pivot)return new Rehearsal.Cue{action=solo,length=Length};
+            if(solo!=MotionId.Pivot){
+                float travel=Choreography.Stride(solo);
+                return new Rehearsal.Cue{action=solo,length=Length,x=-travel*.5f,travel=travel};
+            }
             float mid=.5f*Length;
             bool other=seconds>=mid;
             float start=other?mid:0;

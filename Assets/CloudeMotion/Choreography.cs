@@ -1,6 +1,9 @@
+using static Cloude.Motion.MotionId;
+using static MotionKinematics.Timing;
+using MotionKinematics;
+using Pose=Cloude.Motion.CloudePose;
 using UnityEngine;
 using static UnityEngine.Mathf;
-using static Cloude.Motion.MotionId;
 namespace Cloude.Motion
 {
     // Spatial goals are in metres in a right-facing performance, before mirroring.
@@ -14,8 +17,7 @@ namespace Cloude.Motion
             float thumbUp=.44f,float protract=0,float raise=0,float cross=0)
         { this=default;reach=x;up=y;side=z;angle=pitch;curl=grip;flare=elbow;thumb=thumbUp;
           drive=protract;shrug=raise;inward=cross; }
-        // Keep the thumb outside the index and middle fingers. Only a palm
-        // technique releases the grip, with a short lead-in and a soft return.
+        // Keep the thumb outside the index and middle fingers.
         public void CloseFist(float release)
         {
             curl=Lerp(.996f,curl,release);
@@ -44,13 +46,16 @@ namespace Cloude.Motion
         public float forward,dip,shift,pelvis,bank,lean,open,tilt,nod,look,cant;
         public float cloth,flare,sway,spin,hair,clock,blink,smile,mouth,focus,grin;
         public float heading, exchange, gaze, brow, carry, drag, ribbons, drop;
-        public float rollBack, contact;
+        public float rollBack, contact, sashClearance;
+        public GroundPath ground;
         public bool reversed;
         public HandGoal near, far;
         public FootGoal lead, back;
         public static CloudePose Blend(CloudePose a,CloudePose b,float t)
         {
             return new CloudePose {
+                ground=GroundPath.Blend(a.ground,b.ground,t),
+                sashClearance=Lerp(a.sashClearance,b.sashClearance,t),
                 rollBack=Lerp(a.rollBack,b.rollBack,t),contact=Lerp(a.contact,b.contact,t),
                 heading=Lerp(a.heading,b.heading,t),exchange=Lerp(a.exchange,b.exchange,t),
                 gaze=Lerp(a.gaze,b.gaze,t),brow=Lerp(a.brow,b.brow,t),
@@ -94,99 +99,105 @@ namespace Cloude.Motion
 
     public static partial class Choreography
     {
-        // Timing marks describe key poses. Hit frames and movement are owned by the host.
-        public static (float duration,float accent,string label) Info(MotionId id) => id switch {
-            Breathe=>(4f,1.37f,"战斗待机"),
-            Pivot=>(0.516f,0.251f,"换步转身"),
-            StepIn=>(0.535f,0.207f,"滑步前进"),
-            StepOut=>(0.586f,0.254f,"滑步后撤"),
-            Rush=>(0.388f,0.171f,"疾进"),
-            Retreat=>(0.397f,0.15f,"闪退"),
-            Duck=>(0.604f,0.236f,"沉身下蹲"),
-            Cover=>(0.656f,0.222f,"高位护架"),
-            LowCover=>(0.642f,0.215f,"低位护架"),
-            Parry=>(0.457f,0.123f,"引手拨挡"),
-            Hop=>(0.903f,0.423f,"提膝跃起"),
-            Jab=>(0.273f,0.076f,"前手刺拳"),
-            Cross=>(0.334f,0.102f,"后手直拳"),
-            Palm=>(0.424f,0.143f,"贯掌"),
-            Elbow=>(0.485f,0.163f,"近身顶肘"),
-            LowKick=>(0.367f,0.126f,"低位点踢"),
-            SideKick=>(0.553f,0.202f,"侧身蹬踢"),
-            Sweep=>(0.58f,0.238f,"下盘扫腿"),
-            Lunge=>(0.523f,0.167f,"踏步双掌"),
-            Rise=>(0.818f,0.235f,"弧步升拳"),
-            Spin=>(0.798f,0.352f,"回旋蹬踢"),
-            AirPalm=>(0.746f,0.3f,"空中劈掌"),
-            AirKick=>(0.776f,0.318f,"腾空飞踢"),
-            GuardImpact=>(0.412f,0.109f,"格挡受力"),
-            Stagger=>(0.395f,0.084f,"受击后仰"),
-            Down=>(0.822f,0.636f,"受击倒地"),
-            Recover=>(0.71f,0.324f,"倒地起身"),
-            Salute=>(2.38f,1.13f,"收势行礼"),
-            _=>throw new System.ArgumentOutOfRangeException(nameof(id))
-        };
-
-        static float Ease(float t,float a,float b)=>SmoothStep(0,1,InverseLerp(a,b,t));
-        static float Arc(float t,float a,float b,float c,float d)=>Ease(t,a,b)*(1-Ease(t,c,d));
-        static float Beat(float t,float a,float b,float c)=>Arc(t,a,b,b,c);
-        static HandGoal Guide(float x,float y,float side,float pitch,float curl,float roll=0,
-                              float drive=0,float shrug=0,float spread=0,float across=0,float elbow=.51f)
-            =>new(x,y,side,pitch,curl,elbow,.18f,drive,shrug,across){roll=roll,fan=spread};
-        public static CloudePose Read(MotionId id,float phase,float clock)
+        // Author on a 60 Hz timing sheet. The host still supplies normalized
+        // time. No input, hit detection or damage windows live here.
+        public static (float duration,float accent,string label) Info(MotionId id)
         {
-            float u=Clamp01(phase);
+            (int length,int beat,string label) sheet=id switch {
+                Breathe=>(240,54,"迎敌呼吸"),
+                StepIn=>(34,13,"滑步进身"),
+                StepOut=>(37,14,"回撤"),
+                Duck=>(36,14,"侧身潜避"),
+                Cover=>(32,7,"高位格挡"),
+                LowCover=>(40,11,"下段格挡"),
+                Parry=>(26,8,"拨挡"),
+                Hop=>(49,22,"提膝跃起"),
+                Rush=>(24,9,"弓步前冲"),
+                Retreat=>(26,10,"撤身"),
+                Jab=>(20,6,"前手直拳"),
+                Cross=>(26,8,"后手直拳"),
+                Palm=>(34,11,"贯掌"),
+                Elbow=>(33,11,"进身肘"),
+                LowKick=>(32,11,"低段截踢"),
+                SideKick=>(45,17,"侧身蹬踢"),
+                Sweep=>(47,19,"低位扫腿"),
+                Lunge=>(38,14,"踏步冲拳"),
+                Rise=>(54,19,"腾身上勾"),
+                Spin=>(56,25,"旋身后踢"),
+                AirPalm=>(51,21,"空中压掌"),
+                AirKick=>(54,24,"空中侧踹"),
+                GuardImpact=>(27,6,"卸力反架"),
+                Stagger=>(34,7,"受创失衡"),
+                Down=>(54,50,"侧仰倒地"),
+                Recover=>(70,34,"撑掌起身"),
+                Salute=>(105,48,"收势致意"),
+                Pivot=>(31,13,"轴转换边"),
+                _=>throw new System.ArgumentOutOfRangeException(nameof(id))
+            };
+            return (sheet.length/60f,sheet.beat/60f,sheet.label);
+        }
+
+        public static Pose Read(MotionId id,float t,float clock)
+        {
+            t=Clamp01(t);
             var p=Ready(clock);
             switch(id){
-                case Breathe: break;
-                case Pivot: Turn(ref p,u);break;
-                case StepIn: case StepOut: case Rush: case Retreat:
-                    Move(ref p,id,u);break;
-                case Duck: case Cover: case LowCover: case GuardImpact: case Parry:
-                    Defend(ref p,id,u);break;
-                case Hop: case Rise: case AirKick: case AirPalm:
-                    Leap(ref p,id,u);break;
-                case LowKick: case Sweep: case SideKick: case Spin:
-                    Kick(ref p,id,u);break;
-                case Jab: case Cross: case Palm: case Elbow: case Lunge:
-                    Strike(ref p,id,u);break;
-                case Stagger: case Down: case Recover: case Salute:
-                    Reaction(ref p,id,u);break;
-                default: throw new System.ArgumentOutOfRangeException(nameof(id));
+                case Breathe:break;
+                case Down:case Recover:Fall(ref p,t,id==Recover);break;
+                case Stagger:case GuardImpact:case Salute:React(ref p,id,t);break;
+                case Duck:case Cover:case LowCover:case Parry:Defend(ref p,id,t);break;
+                case Pivot:Turn(ref p,t);break;
+                case StepIn:case StepOut:case Rush:case Retreat:case Lunge:Move(ref p,id,t);break;
+                case Hop:case AirPalm:case AirKick:case Rise:Jump(ref p,id,t);break;
+                case LowKick:case SideKick:case Sweep:case Spin:Kick(ref p,id,t);break;
+                default:Strike(ref p,id,t);break;
             }
-            float release=Arc(u,.045f,.232f,.51f,.786f);
-            p.far.CloseFist(id is Palm or Lunge or Parry?release:0);
-            p.near.CloseFist(id is Lunge or AirPalm?release:0);
             return p;
         }
 
-        static CloudePose Ready(float clock)
+        static Pose Ready(float clock)
         {
-            float q=clock*PI;
-            float inhale=Sin(q-.41f), exhale=Sin(q-1.03f);
-            float beat=Repeat(clock,4);
-            float listen=Arc(beat,.42f,1.11f,1.44f,2.11f);
-            float drift=Beat(beat,1.85f,2.83f,3.9f);
-            var p=new CloudePose{
-                clock=clock,dip=.049f-.009f*inhale+.013f*drift,
-                forward=-.021f+.023f*listen-.013f*drift,
-                shift=-.012f+.016f*Sin(.5f*q),bank=1.6f*exhale-2*drift,
-                lean=1.5f+2.8f*listen-2*drift,open=43+3.2f*inhale+3*listen,
-                tilt=-2+2.5f*drift,pelvis=15+1.8f*exhale,
-                look=38+2*exhale+4*drift,nod=3-2*listen+1.4f*inhale,cant=-3-4*drift+1.3f*exhale,
-                blink=Max(Arc(beat,.82f,.876f,.894f,.97f),Arc(beat,3.36f,3.414f,3.43f,3.51f)),
-                focus=.12f+.1f*listen,gaze=1.4f*exhale-3*Arc(beat,.34f,.42f,.64f,.82f),
-                grin=.10f+.13f*drift,brow=.08f*drift,
-                sway=1.6f*exhale,spin=1.5f*Sin(.5f*q),hair=1.8f*exhale,carry=2.7f*Sin(q-1.64f),
-                ribbons=2.5f*exhale,lead=new(.144f,0,.121f,0,-4,.16f),
-                back=new(-.164f,0,.125f,0,31,.44f)
+            // The lead heel and the ball of the rear foot carry alternating
+            // weight. The eyes, ribs and wrists each have their own delay.
+            float a=clock*PI*.5f, b=2*a+1.8f;
+            float breath=Sin(a-.57f),transfer=Sin(b)+.21f*Sin(3*a+.3f);
+            float bounce=Sin(b*2-.81f);
+            float blink=Pulse(Repeat(clock,4),2.45f,2.516f,2.615f);
+            var p=new Pose{
+                clock=clock,blink=blink,gaze=1.8f*Sin(b-.51f),brow=.18f+.06f*breath,
+                lead=new FootGoal(.175f,0, .135f,0,6,.17f),
+                back=new FootGoal(-.19f,0,.123f,0,39,.41f),
+                forward=-.008f+.021f*transfer,dip=.071f-.009f*breath+.006f*bounce,
+                shift=.004f+.01f*Sin(b-.8f),pelvis=23+2*transfer,bank=1+1.3f*Sin(b-.7f),
+                lean=5+1.5f*Sin(b-.45f),open=39+3*Sin(b-.32f),tilt=-2+1.3f*breath,
+                nod=6+Sin(b-1.27f),look=17+1.4f*Sin(b-.9f),cant=-2+1.4f*Sin(a-.8f),
+                near=new HandGoal(.24f+.012f*Sin(b-.6f),.22f+.014f*Sin(b-.95f),-.156f,63,1,.27f,1.8f,.027f,.02f,.15f),
+                far=new HandGoal(.416f+.019f*Sin(b-.82f),.127f+.015f*Sin(b-.3f),.059f,27,1,.39f,1.5f,.033f,.009f,-.33f),
+                focus=.32f,ribbons=2*Sin(b-.85f),
+                hair=3+2*Sin(b-1.22f),carry=2*Sin(a-1.4f),sway=1.7f*Sin(b-1.15f),cloth=1.3f*Sin(2*b-1)
             };
-            // The front hand measures the distance. The rear hand protects the cheek.
-            p.far=Guide(.323f+.019f*listen+.012f*exhale,.161f+.015f*inhale-.014f*drift,
-                .102f,21+6*exhale-6*drift,1,56+4*exhale,0,.008f*inhale,0,-.13f);
-            p.near=Guide(.181f-.018f*listen+.016f*drift,.243f+.013f*exhale+.012f*listen,
-                -.187f,53+6*inhale,1,-53+4*inhale,0,.007f*exhale,0,.22f,.79f);
+            p.near.CloseFist(0);
+            p.far.CloseFist(0);
             return p;
+        }
+
+        // Driven from the authored acceleration beats, so seeking works
+        // identically in the game, the preview and the Blender export.
+        static void Follow(ref Pose p,float drive,float lateral,float snap)
+        {
+            p.hair+=drive*16; p.carry+=lateral*14; p.drag+=snap*13;
+            p.cloth+=drive*7; p.sway+=lateral*6; p.spin+=snap*11;
+            p.ribbons+=drive*13; p.drop+=snap*.27f;
+        }
+
+        static HandGoal OpenHand(HandGoal h,float release,float curl)
+        {
+            h.curl=curl;
+            h.fingers=new Vector4(-.034f,.006f,.038f,.084f);
+            h.fan=.72f;
+            h.oppose=.065f;
+            h.CloseFist(release);
+            return h;
         }
     }
 }

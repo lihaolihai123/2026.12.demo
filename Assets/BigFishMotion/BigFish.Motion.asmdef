@@ -1,6 +1,6 @@
 {
     "name": "BigFish.Motion",
     "rootNamespace": "BigFish.Motion",
-    "references": [],
+    "references": ["MotionKinematics"],
     "autoReferenced": true
 }

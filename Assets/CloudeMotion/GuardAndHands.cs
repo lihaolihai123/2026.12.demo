@@ -1,96 +1,84 @@
 using UnityEngine;
 using static UnityEngine.Mathf;
+using static MotionKinematics.Timing;
 using static Cloude.Motion.MotionId;
+using MotionKinematics;
+using Pose=Cloude.Motion.CloudePose;
 
 namespace Cloude.Motion
 {
     public static partial class Choreography
     {
-        static void Defend(ref CloudePose p,MotionId id,float t)
+        static void Defend(ref Pose p,MotionId id,float t)
         {
-            bool low=id is Duck or LowCover,block=id!=Duck,hit=id==GuardImpact,parry=id==Parry;
-            float set=hit?Arc(t,0,.16f,.54f,1):Arc(t,0,.296f,.613f,1);
-            float recoil=hit?Beat(t,.113f,.264f,.669f):0;
-            float catchStep=parry?Beat(t,0,.268f,.657f):0;
-            float after=Beat(t,.43f,.715f,1);
-            p.dip+=(low?.235f:.053f)*set+.043f*recoil+.022f*after;
-            p.forward-=(low?.081f:.026f)*set+.068f*recoil-.043f*catchStep;
-            p.shift+=.024f*set-.051f*catchStep;p.bank-=3*set;
-            p.open+=(block?7:-7)*set-19*catchStep;p.pelvis+=6*set;
-            p.lean+=(low?24:10)*set-11*recoil;p.nod+=11*set-9*recoil;
-            p.tilt+=5*set-10*catchStep;p.cant+=4*set;p.look-=5*set;
-            p.focus+=.52f*set;p.blink=Max(p.blink,.92f*recoil);p.mouth+=.21f*recoil;
-            var close=Guide(.221f,.324f,.087f,72,.85f,-48,.031f,.025f,0,-.26f,.29f);
-            var shield=Guide(.19f,.288f,-.111f,79,.78f,39,.024f,.023f,0,.33f,.36f);
-            if(low){shield.side=-.146f;shield.flare=.61f;shield.reach+=.018f;}
-            if(!block){
-                close=Guide(.358f,.114f,.104f,10,.29f,-18,0,0,.53f,-.2f);
-                shield=Guide(.235f,.176f,-.17f,22,.47f,23);
-            }
-            close.reach-=.033f*recoil;shield.up-=.044f*recoil;
-            p.far=p.far.To(close,set);p.near=p.near.To(shield,set);
+            bool slip=id==Duck,low=id==LowCover||slip,parry=id==Parry;
+            float brace=Hold(t,0,low?.31f:.196f,.46f,.91f);
+            float cover=Hold(t,.026f,low?.36f:.24f,.57f,1);
+            float shoulder=Hold(t,.01f,.19f,.54f,.9f);
+            float pass=Pulse(t,.089f,.361f,.71f);
+            float exit=Pulse(t,.52f,.78f,1);
+            p.dip+=(low?.235f:.039f)*brace-.009f*exit;
+            p.forward+=(slip?.044f:-.047f)*brace+.026f*exit;
+            p.shift+=(slip?-.067f:.031f)*brace;
+            p.pelvis+=(parry?16:-7)*brace; p.open+=(slip?-19:parry?19:7)*cover;
+            p.lean+=(slip?22:low?13:5)*cover; p.tilt-=13*cover-4*exit;
+            p.look-=10*shoulder; p.cant-=6*cover; p.nod+=(low?-9:5)*shoulder;
+            p.near=p.near.To(new HandGoal(.224f,slip?.173f:.258f,-.154f,67,1,.24f,1.5f,.05f,.041f),shoulder);
+            p.far=p.far.To(new HandGoal(.31f,slip?.123f:.273f,.06f,52,1,.31f,1.5f,.065f,.041f),cover);
             if(parry){
-                float guide=Beat(t,.217f,.488f,.808f);
-                p.far=p.far.To(Guide(.42f,.227f,.088f,45,.089f,-37,.014f,0,.63f,-.21f),catchStep);
-                p.far=p.far.To(Guide(.321f,.106f,.303f,5,.18f,-22,0,0,.45f,.29f),guide);
-                p.carry+=12*guide;p.cloth+=4*guide;
+                p.far=p.far.To(new HandGoal(.486f,.23f,.075f,62,.17f,.41f,1.8f,.049f),pass);
+                p.far.side+=.18f*Pulse(t,.235f,.48f,.75f)-.089f*Pulse(t,.05f,.233f,.41f);
+                p.far=OpenHand(p.far,cover,.163f);
             }
-            p.flare+=(low?7:3)*set;p.spin-=9*catchStep;
-            p.hair+=7*set+9*recoil-3*after;p.ribbons+=12*after+5*set;
-            p.drag-=9*after;p.drop+=(low?.72f:.1f)*set;
+            p.focus+=.47f*shoulder;
+            Follow(ref p,.42f*pass-.34f*exit,-.52f*cover,.4f*exit);
         }
 
-        static void Strike(ref CloudePose p,MotionId id,float t)
+        static void Strike(ref Pose p,MotionId id,float t)
         {
-            var meta=Info(id);
-            float a=meta.accent/meta.duration;
-            bool lead=id is Jab or Palm,both=id==Lunge;
-            float sign=lead?1:-1;
-            float wind=Beat(t,0,a*.38f,a*.8f);
-            float root=Beat(t,0,a*.76f,.79f),drive=Arc(t,.018f,a-.031f,a+.064f,.902f);
-            float reach=Arc(t,.056f,a,a+.039f,.827f);
-            float brake=Beat(t,a+.047f,a+.235f,.945f),trail=Beat(t,.587f,.814f,1);
-            float power=id==Jab?.58f:1;
-            p.dip+=power*(.055f*wind+.018f*drive+.037f*brake-.009f*trail);
-            p.forward+=power*((both?.19f:.112f)*drive-.025f*wind+.017f*brake);
-            p.shift+=.038f*sign*root;p.bank-=3*sign*root;
-            p.lean+=power*(13*drive+6*wind+3*brake);p.nod+=6*wind-3*reach+4*brake;
-            p.tilt-=sign*6*reach;p.cant+=sign*4*reach;
-            float aim=id switch{Jab=>55,Cross=>-23,Palm=>51,Elbow=>-39,_=>9};
-            p.pelvis+=(aim-24)*.56f*root;
-            p.open=Lerp(p.open,aim,drive)-sign*11*wind+sign*4*brake;
-            p.look+=sign*6*wind-(lead?4:18)*drive+4*trail;p.gaze-=sign*5*wind;
-            p.focus+=.62f*drive;p.mouth+=power*.29f*reach;
-            p.back.pitch+=(lead?9:22)*root;p.back.turn-=(lead?6:25)*root;
-            if(both){
-                p.lead.reach+=.208f*Arc(t,0,a-.03f,.57f,.917f);
-                p.lead.up+=.074f*(Beat(t,0,.146f,a-.03f)+Beat(t,.57f,.719f,.917f));
-                p.back.reach+=.096f*drive;p.back.up+=.055f*drive;
+            float beat=Info(id).accent/Info(id).duration;
+            bool jab=id==Jab,palm=id==Palm,elbow=id==Elbow;
+            bool lead=jab||palm;
+            float coil=Pulse(t,0,beat*(jab?.28f:.417f),beat);
+            float weight=Pulse(t,0,beat*.86f,.89f);
+            float turn=Pulse(t,beat*.085f,beat*.96f,.78f);
+            float shot=Throw(t,beat*.216f,beat)*(1-S(t,beat+.05f,.824f));
+            float follow=Pulse(t,beat*.76f,beat+.134f,1);
+            float stop=Pulse(t,.51f,.789f,1);
+            float torque=lead?14:elbow?-74:-62;
+            p.forward+=(lead?.097f:.118f)*weight-.039f*coil-.018f*stop;
+            p.shift+=(lead?.022f:-.042f)*weight;
+            p.dip+=.041f*coil+(elbow?.065f:.028f)*follow+.013f*stop;
+            p.pelvis+=torque*(weight*.55f-coil*.24f);
+            p.open+=torque*(turn-.27f*coil)-4*stop;
+            p.tilt+=(lead?5:-9)*turn-3*follow;
+            p.lean+=(elbow?14:8)*turn-4*coil-2*stop;
+            p.look-=13*turn; p.nod+=4*follow-2*weight;
+            p.back.pitch+=(lead?16:32)*weight;
+            p.back.turn-=(lead?14:36)*weight;
+            p.focus+=.42f*turn; p.mouth+=.23f*follow;
+            if(lead){
+                p.far=p.far.To(new HandGoal(.707f,palm?.21f:.184f,.036f,palm?59:4,1,.335f,
+                    palm?1.6f:.088f,.076f,.041f,-.11f),shot);
+                p.far.up-=.045f*follow;
+                p.near=p.near.To(new HandGoal(.21f,.234f,-.183f,67,1,.34f,1.46f,.05f),turn);
+                if(palm){
+                    p.far=OpenHand(p.far,Hold(t,.037f,.247f,.536f,.86f),.123f);
+                    p.far.reach-=.17f*coil;
+                    p.far.up-=.083f*coil;
+                }
+            }else{
+                p.near=p.near.To(new HandGoal(.146f,.117f,-.28f,43,1,.48f,1,.02f,.013f),coil);
+                HandGoal strike=elbow
+                    ?new HandGoal(.252f,.177f,.046f,3,1,1.75f,.4f,.092f,.047f,.65f)
+                    :new HandGoal(.685f,.162f,-.034f,7,1,.56f,.093f,.094f,.045f,.177f);
+                p.near=p.near.To(strike,shot);
+                p.near.side-=.045f*Pulse(t,.073f,.185f,beat);
+                p.near.up-=.029f*follow;
+                p.far=p.far.To(new HandGoal(.192f,.196f,.198f,67,1,.25f,1.6f,.032f),turn);
             }
-            var active=lead?p.far:p.near;
-            var passive=lead?p.near:p.far;
-            var draw=Guide(.155f,.165f,.16f*sign,21,.74f,-sign*18,-.013f,-.012f,0,-sign*.21f);
-            var target=id switch{
-                Jab=>Guide(.542f,.248f,.042f,8,.99f,17,.046f,.028f,0,-.109f),
-                Cross=>Guide(.54f,.194f,-.041f,4,1,-17,.046f,.016f,0,.117f),
-                Palm=>Guide(.545f,.212f,.048f,52,.093f,-54,.033f,.008f,.31f,-.157f),
-                Elbow=>Guide(.23f,.285f,-.098f,43,.91f,15,.037f,.019f,0,.26f,1.74f),
-                _=>Guide(.51f,.235f,-.103f,55,.112f,46,.061f,.013f,.31f,.08f)
-            };
-            active=active.To(draw,wind).To(target,reach);
-            if(id is Palm or Lunge){
-                float lockGrip=Arc(t,0,a*.75f,a+.109f,.84f);
-                active.fingers+=lockGrip*new Vector4(-.045f,-.038f,.027f,.069f);
-                active.angle+=7*brake;active.tip+=.065f*brake;
-            }
-            passive=passive.To(both?Guide(.486f,.115f,.102f,31,.124f,-43,.042f,-.019f,.32f,-.12f):
-                Guide(.177f,.248f,-sign*.164f,54,.69f,sign*23,.012f,.002f,0,sign*.21f),drive);
-            p.near=lead?passive:active;p.far=lead?active:passive;
-            p.spin-=sign*power*(13*drive-8*trail);p.flare+=power*4*drive;
-            p.cloth-=power*(4*root-5*brake);
-            p.hair+=power*(13*drive-4*trail);p.sway-=sign*4*brake;
-            p.carry-=sign*12*drive;p.drag-=sign*(16*brake-7*trail);
-            p.ribbons+=10*brake+3*wind;
+            Follow(ref p,.65f*weight-.85f*follow+.24f*stop,-torque*.011f*turn,
+                torque*.013f*(coil-follow+.57f*stop));
         }
     }
 }

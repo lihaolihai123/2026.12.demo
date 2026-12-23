@@ -1,3 +1,4 @@
+using MotionKinematics;
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -26,7 +27,8 @@ namespace BigFish.Motion
         readonly Joint[,] skirt = new Joint[16,14], bib = new Joint[8,5];
         readonly Joint[] tail = new Joint[7];
         readonly int blink, smile, mouth, pout, grin, brow;
-        Q heading;
+        Q heading, recline;
+        GroundPath floor;
         float parity;
         readonly V[] thigh = new V[2];
         readonly V[] shank = new V[2];
@@ -95,7 +97,9 @@ namespace BigFish.Motion
             lifted.Clear();
             face=(facing>=0?1:-1)*(p.reversed?-1:1);
             parity=1-2*p.exchange;
-            heading=R(0,p.heading+(p.reversed?180:0));
+            floor=p.ground;
+            recline=Q.AngleAxis(p.rollBack,V.right);
+            heading=R(0,p.heading+(p.reversed?180:0))*recline;
             var ankleRoot=J("全ての親");
             ankleRoot.t.position=model.TransformPoint(heading*ankleRoot.rest);
             Pose(ankleRoot,Q.identity);
@@ -107,6 +111,13 @@ namespace BigFish.Motion
             var rib=R(p.lean,p.open,p.tilt);
             var head=R(p.nod,p.look,p.cant);
             Pose("下半身",pelvis); Pose("上半身",waist); Pose("上半身2",rib);
+            if(floor.weight>0){
+                // Centre and groove are not at the hip sockets. Place the
+                // actual pair of sockets before solving any of the limbs.
+                var mid=(At(J("足.L"))+At(J("足.R")))*.5f;
+                var seat=Q.Inverse(recline)*P(floor.reach,floor.clearance-SoleOffset,p.shift);
+                centre.t.position+=model.TransformVector(heading*((seat-mid)*floor.weight));
+            }
             Pose("首",Q.Slerp(rib,head,.5f)); Pose("頭",head);
             for(int s=-1;s<=1;s+=2){
                 Pose("目"+L(s),head*R(-1,Clamp(p.gaze-p.look*.40f,-16,16)));
@@ -116,38 +127,37 @@ namespace BigFish.Motion
             Hem(p,pelvis);
             Fluke(p);
             Hair(p,head);
-            if(p.contact>0) Ground(p,ankleRoot,centre);
+            if(p.contact>0) Ground();
             void Shape(int i,float v){if(i>=0)skin.SetBlendShapeWeight(i,100*Clamp01(v));}
             Shape(blink,p.blink*(1-p.smile)); Shape(smile,p.smile);
             Shape(mouth,p.mouth);Shape(pout,p.pout);Shape(grin,p.grin);Shape(brow,p.brow);
         }
 
         readonly List<Joint> lifted=new();
-        void Ground(FishPose p,Joint root,Joint centre)
+        void Ground()
         {
-            // Support changes from heel to hips and shoulders. Measure the
-            // solved skeleton in model space before applying the whole-body roll.
-            Q roll=Q.AngleAxis(p.rollBack,V.right);
-            V pivotPoint=At(centre);
-            float Y(Joint j)=>(roll*(At(j)-pivotPoint)).y;
-            float height=Max(.146f,.148f-Y(J("頭")));
-            for(int s=-1;s<=1;s+=2)
+            // Fold the material over the solved knees, let the two side
+            // panels spread along the ground and press the back hem flat.
+            float Y(Joint j)=>model.InverseTransformPoint(j.t.position).y+SoleOffset;
+            float knee=Max(Y(J("ひざ.L")),Y(J("ひざ.R")));
+            void Drape(Joint j,float u,float a,float layer)
             {
-                var foot=J("足首"+L(s));
-                Q shoe=Q.Inverse(model.rotation*heading)*foot.t.rotation*Q.Inverse(foot.bind);
-                float heel=Y(foot)+(roll*shoe*P(-.058f,-.1315f)).y;
-                height=Max(height,-heel);
+                float amount=floor.settle*SmoothStep(0,1,InverseLerp(0,.29f,u));
+                if(amount<=0)return;
+                float side=Sin(a),front=Max(0,Cos(a));
+                float clearShin=.267f+.101f*SmoothStep(0,1,InverseLerp(.234f,.328f,knee));
+                float envelope=Lerp(knee+.129f,clearShin,SmoothStep(0,1,InverseLerp(.72f,1,u)));
+                float limit=Lerp(.072f,envelope,Pow(front,.61f))+layer;
+                if(layer>0)limit-=.026f*u;
+                float delta=Min(0,limit-Y(j));
+                // A compressed front panel still has to clear the shin.
+                float bridge=SmoothStep(0,1,InverseLerp(.21f,.62f,front));
+                float pad=bridge*SmoothStep(0,1,InverseLerp(.2f,.51f,u));
+                delta=Lerp(delta,limit-Y(j),pad);
+                j.t.position+=model.TransformVector(heading*(Q.Inverse(recline)*
+                    P(0,delta,side*.015f*u)*amount));
+                lifted.Add(j);
             }
-            float radians=p.rollBack*Deg2Rad;
-            V target=pivotPoint;
-            target.y=Lerp(target.y,height-SoleOffset,SmoothStep(0,1,InverseLerp(0,.04f,p.contact)));
-            target.z+=Sin(radians)*(.18f+.4f*Cos(radians));
-            V newRoot=target+roll*(At(root)-pivotPoint);
-            root.t.position=model.TransformPoint(heading*newRoot);
-            Pose(root,roll);
-
-            // Flatten only the part of a strand or hem that meets the floor.
-            // Work outwards along each chain so its children follow the correction.
             void Lift(Joint j,float margin)
             {
                 float lift=margin-SoleOffset-model.InverseTransformPoint(j.t.position).y;
@@ -157,9 +167,16 @@ namespace BigFish.Motion
             }
             foreach(var strand in strands)Lift(strand.j,strand.type==1?.079f:strand.type==5?.087f:.025f);
             for(int c=0;c<16;c++)
-                for(int i=0;i<14;i++)Lift(skirt[c,i],.056f);
+                for(int i=0;i<14;i++){
+                    Drape(skirt[c,i],i/13f,c*PI/8,0);
+                    float rear=Max(0,-Cos(c*PI/8));
+                    Lift(skirt[c,i],.056f-.03f*rear*floor.settle);
+                }
             for(int c=0;c<8;c++)
-                for(int i=0;i<5;i++)Lift(bib[c,i],.039f);
+                for(int i=0;i<5;i++){
+                    Drape(bib[c,i],i*.15f,(c-3.5f)*.234f,.019f);
+                    Lift(bib[c,i],.039f);
+                }
             foreach(var joint in tail)Lift(joint,.167f);
             for(int s=-1;s<=1;s+=2){
                 Lift(J("ear"+L(s)+".002"),.042f);
@@ -197,13 +214,31 @@ namespace BigFish.Motion
             V dest=pivot*P(f.reach,foot.rest.y+Max(f.up,clearance),s*f.width);
             V pole=pivot*P(1,.02f,s*f.outward);
             V start=At(hip);
+            // The high kick unfolds with the ankle travelling out first.
+            // Prevent the compressed knee from rolling up into the rib cage.
+            if(f.up>.22f){
+                V limit=start+P(.409f,-.048f,.034f*s);
+                V off=dest-limit; off.y=0;
+                float y=limit.y-Sqrt(Max(0,b.sqrMagnitude-off.sqrMagnitude));
+                dest.y-=Max(0,dest.y-y)*SmoothStep(0,1,InverseLerp(.22f,.48f,f.up));
+            }
             // Near a high kick the ankle ray can pass through the forward knee
             // pole. Follow the sagittal plane before that projection loses its sign.
+            float pitch=s==1?floor.leadPitch:floor.rearPitch;
+            if(floor.weight>0){
+                float x=s==1?floor.leadX:floor.rearX;
+                float h=s==1?floor.leadLift:floor.rearLift;
+                float angle=pitch*Deg2Rad;
+                h+=foot.rest.y+(pitch>0?.135f:-.057f)*Sin(angle)-.130f*(1-Cos(angle));
+                V planted=P(x,h,s*(.121f+.015f*floor.effort));
+                dest=V.Lerp(dest,Q.Inverse(recline)*planted,floor.weight);
+            }
             V ray=(dest-start).normalized;
             float high=SmoothStep(0,1,InverseLerp(.42f,.85f,V.Dot(ray,pole.normalized)));
             V normal=V.Cross(V.down,pole);
             pole=V.Lerp(pole,V.Cross(normal,ray).normalized,high);
-            V mid=Solve(start,dest,pole,a.magnitude,b.magnitude,out V end);
+            float reachSoftness=.051f*SmoothStep(0,1,InverseLerp(.04f,.17f,f.up));
+            V mid=Solve(start,dest,pole,a.magnitude,b.magnitude,out V end,reachSoftness);
             V upper=mid-start,lower=end-mid;
             int i=s>0?1:0;
             thigh[i]=upper;shank[i]=lower;
@@ -211,7 +246,9 @@ namespace BigFish.Motion
             if(transverse.sqrMagnitude<.000001f)transverse=V.right;
             Pose(hip,Map(a,V.right,upper,transverse));
             Pose(knee,Map(b,V.right,lower,transverse));
-            Pose(foot,pivot*R(f.pitch,f.turn));
+            var shoe=pivot*R(f.pitch,f.turn);
+            shoe=Q.Slerp(shoe,Q.Inverse(recline)*R(pitch,f.turn),floor.weight);
+            Pose(foot,shoe);
         }
 
         void Arm(int s,HandGoal h,Q rib)
@@ -228,6 +265,13 @@ namespace BigFish.Motion
             // downward pole becomes parallel to the upper arm during a dash.
             float tucked=SmoothStep(0,1,InverseLerp(.225f,-.095f,h.reach));
             V pole=pivot*P(-.35f-.83f*tucked,-1+.68f*tucked,s*(h.flare+.18f*tucked));
+            float release=floor.armWeight;
+            if(release>0){
+                V goal=s==1?floor.front:floor.side;
+                target=V.Lerp(target,Q.Inverse(recline)*P(goal.x,goal.y-SoleOffset,goal.z),release);
+                V bend=P(-.73f+.42f*floor.settle,.06f-.64f*floor.flinch,s*(.73f+.4f*floor.settle));
+                pole=V.Lerp(pole,Q.Inverse(recline)*bend,release);
+            }
             V mid=Solve(origin,target,pole,a.magnitude,b.magnitude,out V end,.052f);
             V ba=mid-origin,bb=end-mid;
             V hinge=V.Cross(ba,bb);
@@ -249,7 +293,18 @@ namespace BigFish.Motion
             V aligned=V.Slerp(dir.normalized,bb.normalized,.89f*fist);
             thumb=Q.FromToRotation(dir,aligned)*thumb;
             dir=aligned;
-            Q aim=Q.AngleAxis(h.roll*face,dir)*Map(hand,V.back,dir,thumb);
+            if(release>0){
+                V down=Q.Inverse(recline)*V.down;
+                float post=s<0?floor.brace:0;
+                float flat=Max(post,Max(floor.settle,s<0?1-SmoothStep(0,1,InverseLerp(.11f,.315f,floor.side.y)):0));
+                V line=Q.Inverse(recline)*P(1-.93f*post,-.22f,s*(.17f+.89f*post));
+                V fingers=V.Slerp(bb.normalized,line.normalized,flat);
+                V radialAxis=V.Cross(fingers,down)*(s*face);
+                V sideAxis=foreDelta*V.back;
+                dir=V.Slerp(dir,fingers,release);
+                thumb=V.Slerp(thumb,V.Slerp(sideAxis,radialAxis,flat),release);
+            }
+            Q aim=Q.AngleAxis(h.roll*face*(1-release),dir)*Map(hand,V.back,dir,thumb);
             Q twistEnd=Q.FromToRotation(aim*b,bb)*aim;
             for(int i=1;i<=3;i++) Pose("手捩"+i+lr,Q.Slerp(foreDelta,twistEnd,i*.25f));
             Pose("手捩"+lr,twistEnd);
@@ -322,9 +377,9 @@ namespace BigFish.Motion
                 float peak=Max(frontR,frontL);
                 float high=SmoothStep(0,1,InverseLerp(47,83,peak));
                 float sideBias=Clamp((frontL-frontR)*.004f,-.28f,.28f);
-                float weight=SmoothStep(0,1,InverseLerp(-.52f,.49f,f+x*sideBias));
+                float weight=SmoothStep(0,1,InverseLerp(-.68f,.35f,f+x*sideBias));
                 float desired=Max(0,Lerp(ft,peak,.43f+high*.49f)-8f);
-                float fold=Min(82,desired*1.045f);
+                float fold=Min(85,desired*1.045f);
                 float back=Min(0,Min(bk*.48f,ft)+12);
                 float tuck=SmoothStep(0,1,InverseLerp(.086f,.21f,p.back.up))*
                            SmoothStep(0,1,InverseLerp(-.126f,-.235f,p.back.reach));
@@ -333,7 +388,13 @@ namespace BigFish.Motion
                 V origin=ring[c,0].t.parent.TransformPoint(ring[c,0].pos);
                 float lift=SmoothStep(0,1,InverseLerp(44,85,peak))*weight;
                 float widen=SmoothStep(0,1,InverseLerp(21,65,peak));
-                ring[c,0].t.position=origin+model.rotation*heading*pelvis*P(.03f*lift+(outer?.018f:0)*high,.054f*lift*(outer?1.19f:1),.032f*widen*x);
+                // Both thighs share the front waistband during the double
+                // kick. Give the upper row room before the hem unfolds.
+                float both=SmoothStep(0,1,InverseLerp(.17f,.414f,Min(p.lead.up,p.back.up)));
+                ring[c,0].t.position=origin+model.rotation*heading*pelvis*P(
+                    (.052f+.037f*both)*lift+(outer?.018f:0)*high,
+                    (.054f+.022f*(1-floor.weight)+.016f*both)*lift*(outer?1.19f:1),
+                    (.061f*widen+.007f*floor.settle)*x);
                 for(int i=0;i<n;i++)
                 {
                     float u=i/(n-1f);
@@ -342,9 +403,17 @@ namespace BigFish.Motion
                     float wind=p.cloth*(.23f+depth);
                     float flare=(fan+wave*depth)*(1-.4f*depth);
                     float kick=weight*fold*follow;
+                    float crouch=SmoothStep(0,1,InverseLerp(-.28f,-.446f,p.back.reach));
                     float pitch=kick+wind+f*flare*(1-.81f*high)+Max(-f,0)*back*(.48f+.46f*depth);
-                    float side=x*(flare+4+weight*high*3+fold*.15f)+p.sway*depth;
-                    if(outer)pitch-=1.6f+4*depth+kick*.147f;
+                    pitch+=Max(0,f)*(floor.settle*8+floor.lag*4+
+                        SmoothStep(0,1,InverseLerp(.29f,.418f,p.lead.reach))*(1-high)*8);
+                    float side=x*(flare+4+weight*high*3+fold*.15f+23*floor.effort+4*floor.lag)+p.sway*depth;
+                    if(outer)pitch-=1.6f+4*depth+kick*.147f+13*floor.settle*depth+floor.effort;
+                    float crease=SmoothStep(0,1,InverseLerp(.38f,.84f,depth));
+                    pitch+=floor.effort*Max(0,f)*(5-24*crease);
+                    pitch+=4*weight*high;
+                    pitch-=Max(0,-f)*(tuck*11+17*crouch);
+                    pitch+=high*weight*(4+10*crease)*(1-floor.weight);
                     Pose(ring[c,i],pelvis*R(0,p.spin*depth*(.7f+.3f*depth),side)*R(-pitch,0));
                 }
             }

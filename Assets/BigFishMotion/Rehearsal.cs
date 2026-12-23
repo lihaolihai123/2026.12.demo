@@ -13,46 +13,53 @@ namespace BigFish.Motion
             public float start, length, x, travel;
             public bool linkIn, linkOut, reversed;
             public MotionId source;
+            public float sourceStart;
         }
         public static readonly Cue[] Sequence;
         public static readonly float Duration;
         static Rehearsal()
         {
-            float t=0,x=-.20f;
+            int frame=0;
+            float x=-.20f;
             bool reversed=false;
             var list=new System.Collections.Generic.List<Cue>();
-            void Add(MotionId id,float travel=0,float duration=0,bool link=false)
+            void Add(MotionId id,bool link=false,int frames=0)
             {
-                float len=duration>0?duration:Choreography.Info(id).duration;
+                if(frames==0)frames=RoundToInt(Choreography.Info(id).duration*60);
                 var prior=default(Cue);
                 if(link){
-                    prior=list[list.Count-1];
-                    t-=prior.length*.41f;
-                    prior.length*=.59f;
-                    prior.linkOut=true;
-                    list[list.Count-1]=prior;
+                    int i=list.Count-1;
+                    prior=list[i];
+                    // Carry the last six frames of follow-through into the
+                    // next action. A combo never visits idle in the middle.
+                    float cut=Choreography.Info(prior.action).accent+.1f;
+                    frame-=RoundToInt((prior.length-cut)*60);
+                    prior.length=cut; prior.linkOut=true;
+                    list[i]=prior;
                 }
-                list.Add(new Cue{action=id,start=t,length=len,x=x,travel=reversed?-travel:travel,reversed=reversed,
-                                 linkIn=link,source=prior.action});
-                t+=len;x+=reversed?-travel:travel;
+                float distance=Choreography.Stride(id);
+                float travel=reversed?-distance:distance;
+                list.Add(new Cue{action=id,start=frame/60f,length=frames/60f,x=x,travel=travel,
+                    reversed=reversed,linkIn=link,linkOut=false,source=prior.action,sourceStart=prior.length});
+                frame+=frames; x+=travel;
                 if(id==Pivot)reversed=!reversed;
             }
-            void Rest(float seconds)=>Add(Breathe,0,seconds);
-            Rest(2.2f);Add(Pivot);Rest(.48f);Add(Hop);Rest(.39f);Add(Pivot);Rest(.66f);
-            Add(StepIn,.286f); Add(StepIn,.286f);Rest(.26f);
-            Add(StepOut,-.286f); Add(StepOut,-.286f); Rest(.33f);
-            Add(Cover); Add(Duck); Add(LowCover); Rest(.32f);
-            Add(Hop); Rest(.58f);
-            Add(Paw); Rest(.23f); Add(Paw); Add(Answer,link:true); Add(DoublePalm,link:true); Rest(.45f);
-            Add(Paw);Add(Answer,link:true);Add(Hammer,link:true);Rest(.43f);
-            Add(ShinTap); Rest(.27f); Add(FinKick);Rest(.77f);
-            Add(Rush,.69f); Add(Retreat,-.69f);Rest(.23f);
-            Add(HeadRush,.69f); Add(Retreat,-.69f);Rest(.39f);
-            Add(Breach);Rest(.77f);Add(TailSweep);Rest(.52f);Add(Pivot);Rest(.34f);Add(Breach);Rest(.46f);Add(Pivot);Rest(.45f);
-            Add(AirPaw); Rest(.36f); Add(AirKick); Rest(.42f);
-            Add(GuardImpact);Rest(.15f);Add(Stagger);Add(Down);Add(Recover);Rest(.47f);
-            Add(Proud);Rest(36-t);
-            Duration=t;Sequence=list.ToArray();
+            void Rest(int frames)=>Add(Breathe,false,frames);
+            Rest(100); Add(StepIn); Rest(11); Add(Paw); Rest(18);
+            Add(Paw); Add(Answer,true); Add(DoublePalm,true); Rest(29); Add(StepOut);
+            Rest(19); Add(Cover); Add(GuardImpact,true); Rest(13); Add(Duck);
+            Add(LowCover); Rest(19); Add(Stagger); Rest(15); Add(Down);
+            Add(Recover); Rest(58); Add(Pivot); Rest(19); Add(StepIn);
+            Rest(15); Add(ShinTap); Rest(20); Add(FinKick); Rest(29);
+            Add(StepOut); Rest(10); Add(Rush); Rest(10); Add(Retreat);
+            Rest(23); Add(HeadRush); Rest(17); Add(Retreat); Rest(26);
+            Add(Pivot); Rest(15); Add(Hop); Rest(25); Add(AirPaw);
+            Rest(24); Add(AirKick); Rest(32); Add(Paw); Add(Answer,true);
+            Add(Hammer,true); Rest(26); Add(TailSweep); Rest(35); Add(Breach);
+            Rest(51); Add(GuardImpact); Rest(9); Add(Down); Add(Recover);
+            Rest(33); Add(Proud);
+            Rest(36*60-frame);
+            Duration=frame/60f; Sequence=list.ToArray();
         }
 
         public static Cue At(float t)
@@ -61,25 +68,21 @@ namespace BigFish.Motion
             return Sequence[0];
         }
 
-        // Only the demonstration overlaps these cues. A game can choose its
-        // own blend or use Sample directly with an external, retimed phase.
         public static FishPose Pose(Cue cue,float phase,float clock)
         {
-            var b=Choreography.Read(cue.action,phase*(cue.linkOut?.59f:1),clock);
+            float seconds=phase*cue.length;
+            float t=cue.linkOut?seconds/Choreography.Info(cue.action).duration:phase;
+            var b=Choreography.Read(cue.action,t,clock);
             b.reversed=cue.reversed;
-            if(!cue.linkIn)return b;
-            float alpha=Clamp01(phase*cue.length/.062f);
-            if(alpha>=1)return b;
-            var a=Choreography.Read(cue.source,.59f+.23f*alpha,clock);
+            if(!cue.linkIn||seconds>=.094f)return b;
+            var a=Choreography.Read(cue.source,(cue.sourceStart+seconds)/Choreography.Info(cue.source).duration,clock);
             a.reversed=cue.reversed;
-            return FishPose.Blend(a,b,SmoothStep(0,1,alpha));
+            return FishPose.Blend(a,b,SmoothStep(0,1,seconds/.094f));
         }
 
         public static Vector2 Travel(Cue cue,float t)
         {
-            float progress=SmoothStep(0,1,InverseLerp(.095f,.85f,t));
-            if(cue.action is StepIn or StepOut)
-                progress=.5f*(SmoothStep(0,1,2*t)+SmoothStep(0,1,2*t-1));
+            float progress=Choreography.Advance(cue.action,t);
             return new Vector2(cue.x+cue.travel*progress,Choreography.FlightHeight(cue.action,t));
         }
     }

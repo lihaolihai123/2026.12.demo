@@ -130,10 +130,18 @@ namespace Cloude.Motion.Checks
             Assert.Greater(At(.87f).dip-At(1).dip,.11f);
         }
 
-        [Test] public void FingersFoldSeparatelyAndOpenForPalm()
+        [Test] public void OnlyPalmTechniquesReleaseTheFist()
         {
-            var loose=Choreography.Read(MotionId.Breathe,0,.42f).far;
-            Assert.Greater(loose.fingers.w-loose.fingers.x,.05f);
+            foreach(MotionId id in Enum.GetValues(typeof(MotionId)))
+            {
+                for(int i=0;i<=20;i++){
+                    var p=Choreography.Read(id,i/20f,i*.19f);
+                    if(id is not (MotionId.Lunge or MotionId.Palm or MotionId.Parry) || i==0 || i==20)
+                        Assert.Greater(p.far.curl,.97f,id.ToString());
+                    if(id is not (MotionId.Lunge or MotionId.AirPalm) || i==0 || i==20)
+                        Assert.Greater(p.near.curl,.97f,id.ToString());
+                }
+            }
             var (length,contact,_)=Choreography.Info(MotionId.Jab);
             var punch=Choreography.Read(MotionId.Jab,contact/length,.42f);
             Assert.Greater(punch.far.curl,.96f);
@@ -157,19 +165,26 @@ namespace Cloude.Motion.Checks
 
         [TestCase(1)]
         [TestCase(-1)]
-        public void LeadPalmRestsDownThroughTheBreathingCycle(int facing)
+        public void GuardKeepsClosedFingersAndAlignedWrists(int facing)
         {
             root.rotation=Quaternion.Euler(0,-90*facing,0);
-            string side=facing>0?".L":".R";
-            var wrist=joints.Single(j=>j.name=="手首"+side);
-            var index=joints.Single(j=>j.name=="人指１"+side);
-            var little=joints.Single(j=>j.name=="小指１"+side);
-            for(int i=0;i<24;i++)
-            {
-                rig.Sample(MotionId.Breathe,i/24f,i/6f,facing);
-                var palm=facing*Vector3.Cross(index.position-wrist.position,little.position-wrist.position).normalized;
-                Assert.Less(palm.y,-.75f);
-                Assert.Less(Mathf.Abs(palm.z),.3f);
+            foreach(var lr in new[]{".L",".R"}){
+                Transform Bone(string key)=>joints.Single(j=>j.name==key+lr);
+                var elbow=Bone("ひじ");var wrist=Bone("手首");
+                var middle=Bone("中指１");
+                var fingers=new[]{"人指","中指","薬指","小指"}
+                    .Select(f=>(a:Bone(f+"１"),b:Bone(f+"２"),c:Bone(f+"３"))).ToArray();
+                for(int i=0;i<24;i++){
+                    rig.Sample(MotionId.Breathe,i/24f,i/6f,facing);
+                    var hand=middle.position-wrist.position;
+                    Assert.Less(Vector3.Angle(wrist.position-elbow.position,hand),16,lr);
+                    foreach(var finger in fingers){
+                        var proximal=finger.b.position-finger.a.position;
+                        var curled=finger.c.position-finger.b.position;
+                        Assert.Greater(Vector3.Angle(proximal,curled),76,finger.a.name);
+                        Assert.Less(Vector3.Dot(curled.normalized,hand.normalized),-.68f,finger.a.name);
+                    }
+                }
             }
         }
 
@@ -241,15 +256,32 @@ namespace Cloude.Motion.Checks
             }
         }
 
-        [Test] public void KneelAndRecoveryShareTheSameHold()
+        [TestCase(1)]
+        [TestCase(-1)]
+        public void FallRestsOnTheBackAndRecoveryEndsInGuard(int facing)
         {
-            rig.Sample(MotionId.Down,1,1.25f);
-            var held=joints.Select(b=>(b.position,b.rotation)).ToArray();
-            rig.Sample(MotionId.Recover,0,1.25f);
-            for(int i=0;i<joints.Length;i++){
-                Assert.Less(Vector3.Distance(joints[i].position,held[i].position),.0001f,joints[i].name);
-                Assert.Greater(Mathf.Abs(Quaternion.Dot(joints[i].rotation,held[i].rotation)),.99999f,joints[i].name);
+            root.rotation=Quaternion.Euler(0,-90*facing,0);
+            var head=joints.Single(j=>j.name=="頭");
+            var hips=joints.Single(j=>j.name=="グルーブ");
+            float Height(Transform t)=>root.InverseTransformPoint(t.position).y+rig.SoleOffset;
+            void SamePose(MotionId from,MotionId to)
+            {
+                rig.Sample(from,1,1.25f,facing);
+                var held=joints.Select(b=>(b.position,b.rotation)).ToArray();
+                rig.Sample(to,0,1.25f,facing);
+                for(int i=0;i<joints.Length;i++){
+                    Assert.Less(Vector3.Distance(joints[i].position,held[i].position),.0001f,joints[i].name);
+                    Assert.Greater(Mathf.Abs(Quaternion.Dot(joints[i].rotation,held[i].rotation)),.99999f,joints[i].name);
+                }
             }
+            SamePose(MotionId.Down,MotionId.Recover);
+            Assert.That(Height(hips),Is.InRange(.115f,.24f));
+            Assert.That(Height(head),Is.InRange(.11f,.265f));
+            Assert.Greater((hips.position.x-head.position.x)*facing,.43f);
+            rig.Sample(MotionId.Recover,.55f,1.62f,facing);
+            Assert.Greater(Height(head),Height(hips)+.3f);
+            SamePose(MotionId.Recover,MotionId.Breathe);
+            Assert.Greater(Height(head),1.31f);
         }
 
         [Test] public void StandaloneSceneHasNoGameDriverAndCoversEveryCue()

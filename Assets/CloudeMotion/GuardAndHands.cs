@@ -71,19 +71,15 @@ namespace Cloude.Motion
             var passive=lead?p.near:p.far;
             var draw=Guide(.155f,.165f,.16f*sign,21,.74f,-sign*18,-.013f,-.012f,0,-sign*.21f);
             var target=id switch{
-                Jab=>Guide(.542f,.248f,.042f,8,.99f,-31,.046f,.028f,0,-.109f),
-                Cross=>Guide(.54f,.194f,-.041f,4,1,-27,.046f,.016f,0,.117f),
+                Jab=>Guide(.542f,.248f,.042f,8,.99f,17,.046f,.028f,0,-.109f),
+                Cross=>Guide(.54f,.194f,-.041f,4,1,-17,.046f,.016f,0,.117f),
                 Palm=>Guide(.545f,.212f,.048f,52,.093f,-54,.033f,.008f,.31f,-.157f),
                 Elbow=>Guide(.23f,.285f,-.098f,43,.91f,15,.037f,.019f,0,.26f,1.74f),
                 _=>Guide(.51f,.235f,-.103f,55,.112f,46,.061f,.013f,.31f,.08f)
             };
             active=active.To(draw,wind).To(target,reach);
-            // Close before contact. The palm heel stays forward for the open strikes.
-            float lockGrip=Arc(t,0,a*.75f,a+.109f,.84f);
-            if(id is Jab or Cross or Elbow){
-                active.curl=Lerp(active.curl,1,lockGrip);
-                active.fingers*=1-lockGrip;active.oppose-=.15f*wind;
-            }else{
+            if(id is Palm or Lunge){
+                float lockGrip=Arc(t,0,a*.75f,a+.109f,.84f);
                 active.fingers+=lockGrip*new Vector4(-.045f,-.038f,.027f,.069f);
                 active.angle+=7*brake;active.tip+=.065f*brake;
             }

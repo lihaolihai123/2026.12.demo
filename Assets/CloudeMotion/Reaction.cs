@@ -35,27 +35,49 @@ namespace Cloude.Motion
                 p.hair+=12*sink;p.carry-=15*head;p.cloth+=7*hit;p.ribbons+=7*sink;
                 return;
             }
-            bool rising=id==Recover;
-            float kneel=rising?1-Ease(t,.135f,.823f):Ease(t,.083f,.77f);
-            float drop=rising?Beat(t,0,.24f,.538f):Beat(t,.384f,.683f,1);
-            float brace=rising?1-Ease(t,.38f,.844f):Ease(t,.162f,.656f);
-            float settle=rising?Beat(t,.527f,.782f,1):Beat(t,0,.213f,.49f);
-            // Share the same held kneel on both sides of the recovery cut.
-            p.forward=Lerp(p.forward,-.042f,kneel)+.006f*drop;
-            p.dip=Lerp(p.dip,.535f,kneel)+.013f*drop;
-            p.open=Lerp(p.open,22,kneel)+8*settle;p.pelvis=Lerp(p.pelvis,4,kneel);
-            p.bank=Lerp(p.bank,-3,kneel);p.shift=Lerp(p.shift,.013f,kneel);
-            p.lean=Lerp(p.lean,29,kneel)+9*drop-5*settle;
-            p.nod=Lerp(p.nod,27,kneel)+10*drop-(rising?19:0)*Beat(t,0,.412f,.758f);
-            p.cant-=7*kneel;p.mouth+=.21f*kneel;p.brow+=.38f*brace;
-            p.lead=p.lead.To(new(.703f,0,.155f,0,-2,.16f),kneel);
-            p.lead.up+=.016f*Sin(PI*kneel);
-            p.lead.reach+=.107f*Sin(PI*kneel);
-            p.back=p.back.To(new(-.588f,.086f,.091f,53,8,.075f),kneel);
-            p.far=p.far.To(Guide(.25f,.145f,.208f,-11,.226f,-14,0,-.024f,.46f),brace);
-            p.near=p.near.To(Guide(.254f,.185f,-.214f,-8,.254f,-21,0,0,.53f),brace);
-            p.hair+=7*drop+9*settle+14*kneel;p.ribbons+=15*brace;
-            p.flare+=11*kneel;p.drop+=kneel*1.68f;p.cloth+=5*drop;p.sway-=7*settle;
+            Knockdown(ref p,t,id==Recover);
+        }
+
+        // The impact settles on the back. Stand by first gathering the legs,
+        // then rocking forward onto both heels and driving through the hips.
+        static void Knockdown(ref CloudePose p,float t,bool rising)
+        {
+            float weight=rising?1-Ease(t,.49f,.94f):Ease(t,0,.51f);
+            float flat=rising?1-Ease(t,.14f,.69f):Ease(t,.14f,.641f);
+            float hit=rising?0:Beat(t,0,.19f,.52f);
+            float bounce=rising?0:Beat(t,.62f,.713f,.875f);
+            float tuck=rising?Beat(t,.036f,.39f,.768f):0;
+            float plant=rising?Beat(t,.31f,.624f,.96f):0;
+            float kick=rising?0:Beat(t,.22f,.536f,.845f);
+            float recoil=rising?Beat(t,.69f,.854f,1):0;
+            float hands=rising?1-Ease(t,.374f,.825f):Ease(t,.091f,.554f);
+            p.contact=weight;
+            p.rollBack=90*flat+12*hit-5*bounce;
+            p.forward=Lerp(p.forward,0,weight)-.062f*plant;
+            p.shift=Lerp(p.shift,0,weight);
+            p.dip=Lerp(p.dip,.017f,weight)+.08f*hit+.054f*kick+.177f*tuck+.157f*plant-.017f*recoil;
+            p.pelvis=Lerp(p.pelvis,7,weight)+7*plant;
+            p.open=Lerp(p.open,23,weight)+13*hit+11*tuck;
+            p.bank=Lerp(p.bank,-2,weight);p.tilt=Lerp(p.tilt,-3,weight)+6*tuck;
+            p.lean=Lerp(p.lean,1,weight)-12*hit+5*bounce+32*tuck+19*plant-6*recoil;
+            p.nod=Lerp(p.nod,10,weight)-19*hit+7*bounce+49*tuck+12*plant-5*recoil;
+            p.look=Lerp(p.look,39,weight)-14*tuck;
+            p.cant=Lerp(p.cant,-7,weight)+6*tuck;
+            p.blink=Lerp(p.blink,1,flat)*(1-Clamp01(tuck*1.6f));
+            p.grin*=1-weight;p.brow+=.31f*weight;p.mouth+=.18f*weight+.21f*hit;
+            p.lead=p.lead.To(new(.048f,0,.112f,28,-7,.22f),weight);
+            p.back=p.back.To(new(-.009f,0,.101f,36,14,.27f),weight);
+            p.lead.reach+=.221f*kick+.299f*tuck+.133f*plant;
+            p.back.reach+=.116f*kick+.185f*tuck-.123f*plant;
+            p.lead.pitch+=7*kick-24*plant;p.back.pitch+=5*kick-29*plant;
+            p.far=p.far.To(new HandGoal(.173f,-.026f,.291f,4,1,.64f){roll=32},hands);
+            p.near=p.near.To(new HandGoal(.164f,.058f,-.305f,19,1,.58f){roll=-34},hands);
+            p.far.reach+=.141f*hit+.178f*tuck;p.near.reach+=.103f*hit+.15f*tuck;
+            p.far.up+=.139f*hit+.162f*tuck;p.near.up+=.203f*hit+.13f*tuck;
+            p.hair+=14*hit-9*flat+13*plant;
+            p.flare+=7*kick+5*tuck;p.cloth+=7*hit+6*plant;
+            p.sway-=6*kick+8*tuck;p.carry+=8*hit+11*tuck;
+            p.ribbons+=8*kick+11*plant;
         }
     }
 }

@@ -8,7 +8,7 @@ namespace Cloude.Motion
         public Transform actor;
         public Camera lens;
         public Renderer footShadow;
-        Transform heelL,heelR;
+        Transform heelL,heelR,hips,head;
         MaterialPropertyBlock block;
         public bool sequence=true;
         public MotionId solo=MotionId.Breathe;
@@ -35,6 +35,8 @@ namespace Cloude.Motion
             rig=new CloudeRig(actor);
             foreach(var skin in actor.GetComponentsInChildren<SkinnedMeshRenderer>(true))skin.updateWhenOffscreen=true;
             foreach(var bone in actor.GetComponentsInChildren<Transform>(true)){
+                if(bone.name=="グルーブ")hips=bone;
+                if(bone.name=="頭")head=bone;
                 if(bone.name=="足先EX.L")heelL=bone;
                 if(bone.name=="足先EX.R")heelR=bone;
             }
@@ -78,11 +80,14 @@ namespace Cloude.Motion
             int sign=faceLeft?-1:1;
             actor.SetLocalPositionAndRotation(new Vector3(sign*move.x,move.y+rig.SoleOffset,0),
                 Quaternion.Euler(0,orbit-90*sign,0));
-            rig.Apply(Rehearsal.Pose(c,u,time),sign);
+            var pose=Rehearsal.Pose(c,u,time);
+            rig.Apply(pose,sign);
             if(footShadow && heelL && heelR)
             {
                 block.SetVector("_Left",heelL.position);
                 block.SetVector("_Right",heelR.position);
+                block.SetVector("_Back",new Vector4(hips.position.x,hips.position.z,head.position.x,head.position.z));
+                block.SetFloat("_Grounded",pose.contact*Mathf.SmoothStep(0,1,Mathf.InverseLerp(.52f,.17f,hips.position.y)));
                 footShadow.SetPropertyBlock(block);
             }
             if(!lens)return;

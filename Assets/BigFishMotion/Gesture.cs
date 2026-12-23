@@ -42,8 +42,7 @@ namespace BigFish.Motion
             float listen=Arc(beat,.44f,1.29f,1.54f,2.87f);
             float shift=Beat(beat,1.63f,2.48f,3.56f);
             float free=id==Breathe?1:1-Arc(t,0,.25f,.7f,1f);
-            // Weight drifts to one hip before the chin follows. The fingers keep
-            // moving after the shoulders have reached the high point of a breath.
+            // Let the weight shift through the hip before the chin follows.
             p.forward+=free*(.017f*listen-.014f*shift);
             p.dip+=free*(.011f*shift+.004f*Sin(q*2-.72f));
             p.shift+=free*(.018f*listen-.01f*shift);
@@ -64,8 +63,6 @@ namespace BigFish.Motion
             p.far.shrug+=free*.008f*Sin(q+1.62f);
             p.near.angle+=free*(10*Sin(q-1.52f)+11*shift);
             p.far.angle+=free*(7*Sin(q-.43f)+12*listen);
-            p.near.curl+=free*(-.12f+.075f*Sin(q-1.9f)+.091f*shift);
-            p.far.curl+=free*(-.10f+.094f*Sin(q-.85f)-.065f*listen);
             p.near.reach+=free*(.015f*Sin(q-1.14f)-.012f*listen);
             p.far.reach+=free*(.018f*slow-.03f*shift);
             p.near.roll+=free*(-13+7*Sin(q-1.1f));
@@ -175,18 +172,53 @@ namespace BigFish.Motion
                 p.far.curl-=.71f*h*Beat(t,.42f,.56f,.73f);
                 p.near.shrug+=.009f*h;
             }
-            HandLife(ref p.near,clock,0);
-            HandLife(ref p.far,clock,1.67f);
+            if(id==DoublePalm)
+            {
+                p.near.fan+=.29f;
+                p.far.fan+=.29f;
+            }
         }
-        static void HandLife(ref HandGoal hand,float clock,float offset)
+
+        // The impact settles on the back. Stand by first gathering the legs,
+        // then rocking forward onto both heels and driving through the hips.
+        static void Knockdown(ref FishPose p,float t,bool rising)
         {
-            float s=clock*PI-offset;
-            float loose=1-Ease(hand.curl,.51f,.93f);
-            hand.fingers+=loose*new Vector4(-.077f+.056f*Sin(s),-.008f+.049f*Sin(s-.43f),
-                .057f+.036f*Sin(s-.85f),.103f+.048f*Sin(s-1.18f));
-            hand.fan+=loose*(.29f+.10f*Sin(s-.88f));
-            hand.oppose+=loose*(.046f*Sin(s-1.46f)-.043f);
-            hand.tip+=loose*(.055f+.034f*Cos(s+.33f));
+            float weight=rising?1-Ease(t,.49f,.94f):Ease(t,0,.51f);
+            float flat=rising?1-Ease(t,.14f,.69f):Ease(t,.14f,.641f);
+            float hit=rising?0:Beat(t,0,.19f,.52f);
+            float bounce=rising?0:Beat(t,.62f,.713f,.875f);
+            float tuck=rising?Beat(t,.036f,.39f,.768f):0;
+            float plant=rising?Beat(t,.31f,.624f,.96f):0;
+            float kick=rising?0:Beat(t,.22f,.536f,.845f);
+            float recoil=rising?Beat(t,.69f,.854f,1):0;
+            float hands=rising?1-Ease(t,.374f,.825f):Ease(t,.091f,.554f);
+            p.contact=weight;
+            p.rollBack=90*flat+14*hit-5*bounce;
+            p.forward=Lerp(p.forward,0,weight)-.062f*plant;
+            p.shift=Lerp(p.shift,0,weight);
+            p.dip=Lerp(p.dip,.017f,weight)+.08f*hit+.054f*kick+.249f*tuck+.208f*plant-.017f*recoil;
+            p.pelvis=Lerp(p.pelvis,7,weight)+7*plant;
+            p.open=Lerp(p.open,28,weight)+13*hit+11*tuck;
+            p.bank=Lerp(p.bank,-2,weight);p.tilt=Lerp(p.tilt,-3,weight)+6*tuck;
+            p.lean=Lerp(p.lean,1,weight)-12*hit+5*bounce+42*tuck+22*plant-6*recoil;
+            p.nod=Lerp(p.nod,10,weight)-19*hit+7*bounce+49*tuck+12*plant-5*recoil;
+            p.look=Lerp(p.look,39,weight)-14*tuck;
+            p.cant=Lerp(p.cant,-7,weight)+6*tuck;
+            p.blink=Lerp(p.blink,1,flat)*(1-Clamp01(tuck*1.6f));
+            p.grin*=1-weight;p.brow+=.31f*weight;p.mouth+=.18f*weight+.21f*hit;
+            p.lead=p.lead.To(new(-.056f,0,.122f,16,-7,.22f),weight);
+            p.back=p.back.To(new(-.091f,0,.105f,14,14,.27f),weight);
+            p.lead.reach+=.221f*kick+.348f*tuck+.157f*plant;
+            p.back.reach+=.116f*kick+.212f*tuck-.092f*plant;
+            p.lead.pitch+=7*kick-14*plant;p.back.pitch+=12*kick-11*plant;
+            p.far=p.far.To(new HandGoal(.173f,-.026f,.291f,4,1,.64f){roll=32},hands);
+            p.near=p.near.To(new HandGoal(.164f,.058f,-.305f,19,1,.58f){roll=-34},hands);
+            p.far.reach+=.141f*hit+.178f*tuck;p.near.reach+=.103f*hit+.15f*tuck;
+            p.far.up+=.139f*hit+.162f*tuck;p.near.up+=.203f*hit+.13f*tuck;
+            p.hair+=14*hit-9*flat+13*plant;
+            p.flare+=7*kick+5*tuck;p.cloth+=7*hit+6*plant;
+            p.sway-=6*kick+8*tuck;p.carry+=8*hit+11*tuck;
+            p.sweep+=74*flat+14*kick;p.tail-=11*flat;p.crest+=12*tuck;
         }
 
         static void StrikeGesture(ref FishPose p,MotionId id,float t)
@@ -214,21 +246,14 @@ namespace BigFish.Motion
             if(!heavy&&!push){
                 ref HandGoal attack=ref (second?ref p.near:ref p.far);
                 ref HandGoal guard=ref (second?ref p.far:ref p.near);
-                // Closing the little finger precedes contact. The thumb locks last.
-                float close=Arc(t,0,hit*.97f,hit+.138f,.86f);
-                float roll=Beat(t,.0f,hit*.39f,hit*.98f)-Beat(t,.46f,.64f,.91f);
-                attack.curl=Lerp(Min(attack.curl,.495f),1,close);
-                attack.fingers+=new Vector4(-.12f,-.015f,.069f,.107f)*roll;
-                attack.oppose-=.13f*roll;
                 attack.angle-=13*wind+10*lag;
                 // Pronate into contact. The reverse punch unrolls a little earlier.
                 float turn=Beat(t,0,hit+.023f,second?.62f:.717f);
-                attack.roll+=sense*(11*wind-22*snap-39*turn+4*recoil);
+                attack.roll+=sense*(11*wind+8*snap+5*turn+4*recoil);
                 attack.up+=.023f*wind-.026f*lag;
                 attack.side+=sense*(.037f*wind+.047f*lag);
                 guard.reach-=.018f*snap;
                 guard.up+=.044f*recoil;
-                guard.curl+=.1f*recoil;
                 guard.angle+=13*recoil;
                 p.pout+=.14f*recoil;
             }
@@ -243,6 +268,9 @@ namespace BigFish.Motion
                 p.far.angle+=11*lag;
             }
             if(heavy){
+                // Let the fists clear each other on the downswing.
+                float space=Arc(t,.227f,.317f,.417f,.554f);
+                p.near.side-=.027f*space;p.far.side+=.027f*space;
                 p.near.up+=.028f*wind;
                 p.far.angle-=14*recoil;
                 p.far.roll-=21*snap;

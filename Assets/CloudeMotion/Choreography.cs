@@ -14,6 +14,14 @@ namespace Cloude.Motion
             float thumbUp=.44f,float protract=0,float raise=0,float cross=0)
         { this=default;reach=x;up=y;side=z;angle=pitch;curl=grip;flare=elbow;thumb=thumbUp;
           drive=protract;shrug=raise;inward=cross; }
+        // Keep the thumb outside the index and middle fingers. Only a palm
+        // technique releases the grip, with a short lead-in and a soft return.
+        public void CloseFist(float release)
+        {
+            curl=Lerp(.996f,curl,release);
+            fingers=Vector4.Lerp(new Vector4(-.006f,0,.003f,.004f),fingers,release);
+            fan*=release;tip*=release;oppose*=release;
+        }
         public HandGoal To(HandGoal h,float t)=>new(
             Lerp(reach,h.reach,t),Lerp(up,h.up,t),Lerp(side,h.side,t),
             Lerp(angle,h.angle,t),Lerp(curl,h.curl,t),Lerp(flare,h.flare,t),
@@ -36,12 +44,14 @@ namespace Cloude.Motion
         public float forward,dip,shift,pelvis,bank,lean,open,tilt,nod,look,cant;
         public float cloth,flare,sway,spin,hair,clock,blink,smile,mouth,focus,grin;
         public float heading, exchange, gaze, brow, carry, drag, ribbons, drop;
+        public float rollBack, contact;
         public bool reversed;
         public HandGoal near, far;
         public FootGoal lead, back;
         public static CloudePose Blend(CloudePose a,CloudePose b,float t)
         {
             return new CloudePose {
+                rollBack=Lerp(a.rollBack,b.rollBack,t),contact=Lerp(a.contact,b.contact,t),
                 heading=Lerp(a.heading,b.heading,t),exchange=Lerp(a.exchange,b.exchange,t),
                 gaze=Lerp(a.gaze,b.gaze,t),brow=Lerp(a.brow,b.brow,t),
                 carry=Lerp(a.carry,b.carry,t),drag=Lerp(a.drag,b.drag,t),
@@ -111,8 +121,8 @@ namespace Cloude.Motion
             AirKick=>(0.776f,0.318f,"腾空飞踢"),
             GuardImpact=>(0.412f,0.109f,"格挡受力"),
             Stagger=>(0.395f,0.084f,"受击后仰"),
-            Down=>(0.822f,0.636f,"单膝跪地"),
-            Recover=>(0.71f,0.324f,"撑膝起身"),
+            Down=>(0.822f,0.636f,"受击倒地"),
+            Recover=>(0.71f,0.324f,"倒地起身"),
             Salute=>(2.38f,1.13f,"收势行礼"),
             _=>throw new System.ArgumentOutOfRangeException(nameof(id))
         };
@@ -144,6 +154,9 @@ namespace Cloude.Motion
                     Reaction(ref p,id,u);break;
                 default: throw new System.ArgumentOutOfRangeException(nameof(id));
             }
+            float release=Arc(u,.045f,.232f,.51f,.786f);
+            p.far.CloseFist(id is Palm or Lunge or Parry?release:0);
+            p.near.CloseFist(id is Lunge or AirPalm?release:0);
             return p;
         }
 
@@ -169,13 +182,10 @@ namespace Cloude.Motion
                 back=new(-.164f,0,.125f,0,31,.44f)
             };
             // The front hand measures the distance. The rear hand protects the cheek.
-            p.far=Guide(.342f+.019f*listen+.012f*exhale,.158f+.015f*inhale-.023f*drift,
-                .102f,11+6*exhale-9*drift,.22f+.057f*Sin(q-1.6f),-5+4*exhale,0,.008f*inhale,.44f,-.13f);
+            p.far=Guide(.323f+.019f*listen+.012f*exhale,.161f+.015f*inhale-.014f*drift,
+                .102f,21+6*exhale-6*drift,1,56+4*exhale,0,.008f*inhale,0,-.13f);
             p.near=Guide(.181f-.018f*listen+.016f*drift,.243f+.013f*exhale+.012f*listen,
-                -.187f,53+6*inhale,.39f+.046f*Sin(q-.3f),-56+4*inhale,0,.007f*exhale,.13f,.22f,.79f);
-            p.far.fingers=new(-.09f+.027f*inhale,-.024f,.065f,.118f+.034f*exhale);
-            p.near.fingers=new(-.063f,-.013f,.045f,.116f);
-            p.far.tip=.039f+.025f*exhale;p.near.tip=.042f;
+                -.187f,53+6*inhale,1,-53+4*inhale,0,.007f*exhale,0,.22f,.79f);
             return p;
         }
     }

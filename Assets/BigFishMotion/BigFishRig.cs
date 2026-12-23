@@ -89,6 +89,10 @@ namespace BigFish.Motion
 
         public void Apply(FishPose p, int facing)
         {
+            // Secondary bones may have moved at the last ground contact.
+            // Restore their bind offsets even when scrubbing directly to a new clip.
+            foreach(var j in lifted)j.t.localPosition=j.pos;
+            lifted.Clear();
             face=(facing>=0?1:-1)*(p.reversed?-1:1);
             parity=1-2*p.exchange;
             heading=R(0,p.heading+(p.reversed?180:0));
@@ -112,9 +116,57 @@ namespace BigFish.Motion
             Hem(p,pelvis);
             Fluke(p);
             Hair(p,head);
+            if(p.contact>0) Ground(p,ankleRoot,centre);
             void Shape(int i,float v){if(i>=0)skin.SetBlendShapeWeight(i,100*Clamp01(v));}
             Shape(blink,p.blink*(1-p.smile)); Shape(smile,p.smile);
             Shape(mouth,p.mouth);Shape(pout,p.pout);Shape(grin,p.grin);Shape(brow,p.brow);
+        }
+
+        readonly List<Joint> lifted=new();
+        void Ground(FishPose p,Joint root,Joint centre)
+        {
+            // Support changes from heel to hips and shoulders. Measure the
+            // solved skeleton in model space before applying the whole-body roll.
+            Q roll=Q.AngleAxis(p.rollBack,V.right);
+            V pivotPoint=At(centre);
+            float Y(Joint j)=>(roll*(At(j)-pivotPoint)).y;
+            float height=Max(.146f,.148f-Y(J("頭")));
+            for(int s=-1;s<=1;s+=2)
+            {
+                var foot=J("足首"+L(s));
+                Q shoe=Q.Inverse(model.rotation*heading)*foot.t.rotation*Q.Inverse(foot.bind);
+                float heel=Y(foot)+(roll*shoe*P(-.058f,-.1315f)).y;
+                height=Max(height,-heel);
+            }
+            float radians=p.rollBack*Deg2Rad;
+            V target=pivotPoint;
+            target.y=Lerp(target.y,height-SoleOffset,SmoothStep(0,1,InverseLerp(0,.04f,p.contact)));
+            target.z+=Sin(radians)*(.18f+.4f*Cos(radians));
+            V newRoot=target+roll*(At(root)-pivotPoint);
+            root.t.position=model.TransformPoint(heading*newRoot);
+            Pose(root,roll);
+
+            // Flatten only the part of a strand or hem that meets the floor.
+            // Work outwards along each chain so its children follow the correction.
+            void Lift(Joint j,float margin)
+            {
+                float lift=margin-SoleOffset-model.InverseTransformPoint(j.t.position).y;
+                if(lift<=0)return;
+                j.t.position+=model.TransformVector(V.up*lift);
+                lifted.Add(j);
+            }
+            foreach(var strand in strands)Lift(strand.j,strand.type==1?.079f:strand.type==5?.087f:.025f);
+            for(int c=0;c<16;c++)
+                for(int i=0;i<14;i++)Lift(skirt[c,i],.056f);
+            for(int c=0;c<8;c++)
+                for(int i=0;i<5;i++)Lift(bib[c,i],.039f);
+            foreach(var joint in tail)Lift(joint,.167f);
+            for(int s=-1;s<=1;s+=2){
+                Lift(J("ear"+L(s)+".002"),.042f);
+                Lift(J("ear"+L(s)+".003"),.064f);
+                Lift(J("tail_a"+L(s)+".001"),.122f);
+                Lift(J("tail_a"+L(s)+".002"),.163f);
+            }
         }
 
         // Analytic two-link chain. The endpoint is clamped before the cosine
@@ -191,6 +243,12 @@ namespace BigFish.Motion
             // Keep a relaxed bend without forcing the wrist past its natural arc.
             dir=V.Slerp(dir.normalized,bb.normalized,.77f*tucked);
             thumb=V.Slerp(thumb.normalized,foreDelta*V.back,.81f*tucked);
+            // Carry the thumb with the wrist so the wrist stays in line with
+            // the ulna when the fist closes, including through a side change.
+            float fist=SmoothStep(0,1,InverseLerp(.63f,.975f,h.curl));
+            V aligned=V.Slerp(dir.normalized,bb.normalized,.89f*fist);
+            thumb=Q.FromToRotation(dir,aligned)*thumb;
+            dir=aligned;
             Q aim=Q.AngleAxis(h.roll*face,dir)*Map(hand,V.back,dir,thumb);
             Q twistEnd=Q.FromToRotation(aim*b,bb)*aim;
             for(int i=1;i<=3;i++) Pose("手捩"+i+lr,Q.Slerp(foreDelta,twistEnd,i*.25f));
@@ -207,16 +265,22 @@ namespace BigFish.Motion
             {
                 string digit=Fingers[index];
                 float f=Clamp01(v+h.fingers[index]);
-                float knuckle=f*(index switch {0=>65,1=>65,2=>61,_=>51});
-                float middle=92*Clamp01(f*(.72f+.33f*f)+h.tip*relax);
-                float tip=42*Clamp01(.67f*f+.36f*f*f+1.13f*h.tip*relax);
+                float knuckle=f*(index switch {0=>89,1=>87,2=>87,_=>84});
+                float middle=91*Clamp01(f*(.72f+.33f*f)+h.tip*relax);
+                float tip=30*Clamp01(.67f*f+.36f*f*f+1.13f*h.tip*relax);
                 float fan=index switch {0=>10,1=>2,2=>-5,_=>-16};
-                Q spread=Q.AngleAxis(fan*h.fan*relax,axis);
+                float converge=index switch {0=>-8,1=>2,2=>13,_=>20};
+                Q spread=Q.AngleAxis(fan*h.fan*relax,axis)
+                    *Q.AngleAxis(converge*fist*s*face,d);
                 Q turn(float angle)=>aim*spread*Q.AngleAxis(s*face*angle,V.back);
                 // Move the metacarpal pad with the curl to keep the first
                 // phalanx clear of the palm. Rebuild from rest on every seek.
                 Joint baseJoint=J(digit+"１"+lr);
-                V offset=(d*(index==2?.0094f:.0065f)+palm*.002f)*f;
+                float pad=index switch {0=>.0092f,1=>.0073f,2=>.0098f,_=>.0125f};
+                V offset=(d*(index==2?.005f:index==1?.0045f:.003f)+palm*pad)*f;
+                // Let the knuckles bunch as the last two digits fold in.
+                float gather=index switch {0=>-.0007f,1=>0,2=>.0016f,_=>.007f};
+                offset+=V.back*(gather*fist);
                 baseJoint.t.position=baseJoint.t.parent.TransformPoint(baseJoint.pos)
                     +model.TransformVector(heading*aim*offset);
                 Pose(baseJoint,turn(knuckle));
@@ -232,11 +296,15 @@ namespace BigFish.Motion
                 Q.AngleAxis(11*h.fan*relax,axis),Q.FromToRotation(from,to),
                 SmoothStep(0,1,InverseLerp(a,b,close)));
             float lockIn=SmoothStep(0,1,InverseLerp(.88f,1,close));
-            V first=(.63f+.16f*lockIn)*d+.92f*palm-.36f*V.forward;
-            V second=(.81f+.07f*lockIn)*d+(.87f-.27f*lockIn)*palm+(.20f+.08f*lockIn)*V.forward;
+            // Roll the thumb pad over the index and middle fingers once the
+            // fingertips have tucked in. Rebuild from bind for every sample.
+            thumb0.t.position=thumb0.t.parent.TransformPoint(thumb0.pos)
+                +model.TransformVector(heading*aim*((d-palm+V.back)*(.001f*lockIn)));
+            V first=(.63f+.15f*lockIn)*d+.9f*palm-.94f*V.forward;
+            V second=(.81f-.13f*lockIn)*d+(.87f+.13f*lockIn)*palm+(.20f+.79f*lockIn)*V.forward;
             Pose(thumb0,Flex(a0,first,.08f,.75f));
             Pose(thumb1,Flex(a1,second,.52f,1));
-            Pose(thumb2,Flex(a1,1.14f*d-.19f*palm+.97f*V.forward,.70f,1));
+            Pose(thumb2,Flex(a1,.62f*d-.37f*palm+V.forward,.70f,1));
         }
         // Each spoke follows both legs with a soft angular falloff. The apron
         // samples the same front arc, with an additional standoff from the fabric.

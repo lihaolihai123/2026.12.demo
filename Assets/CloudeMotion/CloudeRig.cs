@@ -15,6 +15,10 @@ namespace Cloude.Motion
         static readonly string[] Fingers={"人指","中指","薬指","小指"};
         readonly Transform model;
         readonly SkinnedMeshRenderer skin;
+        readonly SkinnedMeshRenderer[] layers;
+        readonly MaterialPropertyBlock properties=new();
+        static readonly int ClothFloor=Shader.PropertyToID("_ClothFloor");
+        bool wasGrounded;
         sealed class Joint
         {
             public Transform t;
@@ -44,7 +48,8 @@ namespace Cloude.Motion
         public CloudeRig(Transform root)
         {
             model=root;
-            skin=root.GetComponentsInChildren<SkinnedMeshRenderer>(true)
+            layers=root.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+            skin=layers
                 .FirstOrDefault(r=>r.sharedMesh && r.sharedMesh.GetBlendShapeIndex("まばたき")>=0);
             if(!skin || !skin.sharedMesh) throw new ArgumentException("Expected an instance of EFStudio/Cloude07");
             SoleOffset=-model.InverseTransformPoint(skin.rootBone.position).y;
@@ -73,8 +78,25 @@ namespace Cloude.Motion
             for(int c=0;c<16;c++) for(int i=0;i<14;i++)skirt[c,i]=J($"Skirt_C{c:00}_R{i:00}");
         }
 
+        // Some lower hair vertices in V7 are bound directly to the rib cage.
+        // The final contact plane catches those vertices after skinning.
+        void ContactPlane(bool grounded)
+        {
+            if(!grounded && !wasGrounded)return;
+            V up=model.up;
+            V floor=model.TransformPoint(V.up*(.003f-SoleOffset));
+            var plane=grounded?new Vector4(up.x,up.y,up.z,-V.Dot(up,floor)):Vector4.zero;
+            foreach(var layer in layers){
+                layer.GetPropertyBlock(properties);
+                properties.SetVector(ClothFloor,plane);
+                layer.SetPropertyBlock(properties);
+            }
+            wasGrounded=grounded;
+        }
+
         public void Restore()
         {
+            ContactPlane(false);
             foreach(var j in all){j.t.localRotation=j.local;j.t.localPosition=j.pos;}
             foreach(int index in new[]{blink,smile,mouth,focus,grin,brow}) if(index>=0)skin.SetBlendShapeWeight(index,0);
         }
@@ -87,6 +109,10 @@ namespace Cloude.Motion
 
         public void Apply(CloudePose p, int facing)
         {
+            // Secondary bones may have moved at the last ground contact.
+            // Restore their bind offsets even when scrubbing directly to a new clip.
+            foreach(var j in lifted)j.t.localPosition=j.pos;
+            lifted.Clear();
             face=(facing>=0?1:-1)*(p.reversed?-1:1);
             parity=1-2*p.exchange;
             heading=R(0,p.heading+(p.reversed?180:0));
@@ -108,9 +134,49 @@ namespace Cloude.Motion
             }
             Hem(p,pelvis);
             Hair(p,head);
+            if(p.contact>0) Ground(p,ankleRoot,centre);
+            ContactPlane(p.rollBack>25);
             void Shape(int i,float v){if(i>=0)skin.SetBlendShapeWeight(i,100*Clamp01(v));}
             Shape(blink,p.blink*(1-p.smile)); Shape(smile,p.smile);
             Shape(mouth,p.mouth);Shape(focus,p.focus);Shape(grin,p.grin);Shape(brow,p.brow);
+        }
+
+        readonly List<Joint> lifted=new();
+        void Ground(CloudePose p,Joint root,Joint centre)
+        {
+            // Support changes from heel to hips and shoulders. Measure the
+            // solved skeleton in model space before applying the whole-body roll.
+            Q roll=Q.AngleAxis(p.rollBack,V.right);
+            V pivotPoint=At(centre);
+            float Y(Joint j)=>(roll*(At(j)-pivotPoint)).y;
+            float height=Max(.146f,.148f-Y(J("頭")));
+            for(int s=-1;s<=1;s+=2)
+            {
+                var foot=J("足首"+L(s));
+                Q shoe=Q.Inverse(model.rotation*heading)*foot.t.rotation*Q.Inverse(foot.bind);
+                float heel=Y(foot)+(roll*shoe*P(-.065f,-.144f)).y;
+                height=Max(height,-heel);
+            }
+            float radians=p.rollBack*Deg2Rad;
+            V target=pivotPoint;
+            target.y=Lerp(target.y,height-SoleOffset,SmoothStep(0,1,InverseLerp(0,.04f,p.contact)));
+            target.z+=Sin(radians)*(.18f+.4f*Cos(radians));
+            V newRoot=target+roll*(At(root)-pivotPoint);
+            root.t.position=model.TransformPoint(heading*newRoot);
+            Pose(root,roll);
+
+            // Flatten only the part of a strand or hem that meets the floor.
+            // Work outwards along each chain so its children follow the correction.
+            void Lift(Joint j,float margin)
+            {
+                float lift=margin-SoleOffset-model.InverseTransformPoint(j.t.position).y;
+                if(lift<=0)return;
+                j.t.position+=model.TransformVector(V.up*lift);
+                lifted.Add(j);
+            }
+            foreach(var strand in strands)Lift(strand.j,strand.type==1?.061f:.025f);
+            for(int c=0;c<16;c++)
+                for(int i=0;i<14;i++)Lift(skirt[c,i],Lerp(.094f,.061f,InverseLerp(7,12,i)));
         }
 
         // Analytic two-link chain. The endpoint is clamped before the cosine
@@ -238,6 +304,12 @@ namespace Cloude.Motion
             // Keep a relaxed bend without forcing the wrist past its natural arc.
             dir=V.Slerp(dir.normalized,bb.normalized,.77f*tucked);
             thumb=V.Slerp(thumb.normalized,foreDelta*radial,.81f*tucked);
+            // Carry the thumb with the wrist so the wrist stays in line with
+            // the ulna when the fist closes, including through a side change.
+            float fist=SmoothStep(0,1,InverseLerp(.63f,.975f,h.curl));
+            V aligned=V.Slerp(dir.normalized,bb.normalized,.89f*fist);
+            thumb=Q.FromToRotation(dir,aligned)*thumb;
+            dir=aligned;
             Q aim=Q.AngleAxis(h.roll*face,dir)*Map(hand,radial,dir,thumb);
             Q twistEnd=Q.FromToRotation(aim*b,bb)*aim;
             for(int i=1;i<=3;i++) Pose("手捩"+i+lr,Q.Slerp(foreDelta,twistEnd,i*.25f));
@@ -254,16 +326,22 @@ namespace Cloude.Motion
             {
                 string digit=Fingers[index];
                 float f=Clamp01(v+h.fingers[index]);
-                float knuckle=f*(index switch {0=>86,1=>84,2=>80,_=>73});
-                float middle=107*Clamp01(f*(.72f+.33f*f)+h.tip*relax);
-                float tip=57*Clamp01(.67f*f+.36f*f*f+1.13f*h.tip*relax);
+                float knuckle=f*(index switch {0=>91,1=>91,2=>93,_=>92});
+                float middle=118*Clamp01(f*(.72f+.33f*f)+h.tip*relax);
+                float tip=56*Clamp01(.67f*f+.36f*f*f+1.13f*h.tip*relax);
                 float fan=index switch {0=>10,1=>2,2=>-5,_=>-16};
-                Q spread=Q.AngleAxis(fan*h.fan*relax,axis);
+                float converge=index switch {0=>-6,1=>7,2=>17,_=>24};
+                Q spread=Q.AngleAxis(fan*h.fan*relax,axis)
+                    *Q.AngleAxis(converge*fist*s*face,d);
                 Q turn(float angle)=>aim*spread*Q.AngleAxis(s*face*angle,radial);
                 // Move the metacarpal pad with the curl to keep the first
                 // phalanx clear of the palm. Rebuild from rest on every seek.
                 Joint baseJoint=J(digit+"１"+lr);
-                V offset=(d*(index==2?.0041f:.0031f)+palm*.002f)*f;
+                float pad=index switch {0=>.0051f,1=>.00192f,2=>.0007f,_=>.002f};
+                V offset=(d*(index==2?.0041f:.0031f)+palm*pad)*f;
+                // Let the knuckles bunch as the last two digits fold in.
+                float gather=index switch {0=>.0017f,1=>0,2=>.0032f,_=>.0038f};
+                offset+=radial*(gather*fist);
                 baseJoint.t.position=baseJoint.t.parent.TransformPoint(baseJoint.pos)
                     +model.TransformVector(heading*aim*offset);
                 Pose(baseJoint,turn(knuckle));
@@ -279,11 +357,15 @@ namespace Cloude.Motion
                 Q.AngleAxis(11*h.fan*relax,axis),Q.FromToRotation(from,to),
                 SmoothStep(0,1,InverseLerp(a,b,close)));
             float lockIn=SmoothStep(0,1,InverseLerp(.88f,1,close));
-            V first=(.46f-.19f*lockIn)*d+.71f*palm+.59f*radial;
-            V second=(.84f-.13f*lockIn)*d+(.69f-.31f*lockIn)*palm-(.20f+.16f*lockIn)*radial;
+            // Slide the thumb pad towards the knuckles only as the grip locks.
+            // Without this translation the glove leaves a gap in side view.
+            thumb0.t.position=thumb0.t.parent.TransformPoint(thumb0.pos)
+                +model.TransformVector(heading*aim*((.005f*d+.002f*palm+.002f*radial)*lockIn));
+            V first=(.46f+.03f*lockIn)*d+.9f*palm+.81f*radial;
+            V second=(.84f-.51f*lockIn)*d+(.69f+.31f*lockIn)*palm-(.2f+.87f*lockIn)*radial;
             Pose(thumb0,Flex(a0,first,.08f,.75f));
             Pose(thumb1,Flex(a1,second,.52f,1));
-            Pose(thumb2,Flex(a1,.51f*d-.13f*palm-1.15f*radial,.70f,1));
+            Pose(thumb2,Flex(a1,.56f*d+.34f*palm-radial,.70f,1));
         }
         // Measure leg bend in the action plane. Yawing the pelvis must not
         // make an extended leg appear shorter to the skirt solver.

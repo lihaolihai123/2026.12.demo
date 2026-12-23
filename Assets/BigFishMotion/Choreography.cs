@@ -13,6 +13,14 @@ namespace BigFish.Motion
             float thumbUp=.44f,float protract=0,float raise=0,float cross=0)
         { this=default;reach=x;up=y;side=z;angle=pitch;curl=grip;flare=elbow;thumb=thumbUp;
           drive=protract;shrug=raise;inward=cross; }
+        // Keep the thumb outside the index and middle fingers. Only a palm
+        // technique releases the grip, with a short lead-in and a soft return.
+        public void CloseFist(float release)
+        {
+            curl=Lerp(.996f,curl,release);
+            fingers=Vector4.Lerp(new Vector4(-.006f,0,.003f,.004f),fingers,release);
+            fan*=release;tip*=release;oppose*=release;
+        }
         public HandGoal To(HandGoal h,float t)=>new(
             Lerp(reach,h.reach,t),Lerp(up,h.up,t),Lerp(side,h.side,t),
             Lerp(angle,h.angle,t),Lerp(curl,h.curl,t),Lerp(flare,h.flare,t),
@@ -34,12 +42,14 @@ namespace BigFish.Motion
         public float forward,dip,shift,pelvis,bank,lean,open,tilt,nod,look,cant;
         public float cloth,flare,sway,spin,hair,tail,sweep,turn,straight,clock,blink,smile,mouth,pout,grin;
         public float heading, exchange, gaze, brow, carry, drag, crest, lag;
+        public float rollBack, contact;
         public bool reversed;
         public HandGoal near, far;
         public FootGoal lead, back;
         public static FishPose Blend(FishPose a,FishPose b,float t)
         {
             return new FishPose {
+                rollBack=Lerp(a.rollBack,b.rollBack,t),contact=Lerp(a.contact,b.contact,t),
                 heading=Lerp(a.heading,b.heading,t),exchange=Lerp(a.exchange,b.exchange,t),
                 gaze=Lerp(a.gaze,b.gaze,t),brow=Lerp(a.brow,b.brow,t),
                 carry=Lerp(a.carry,b.carry,t),drag=Lerp(a.drag,b.drag,t),
@@ -111,8 +121,8 @@ namespace BigFish.Motion
             MotionId.AirKick=>(.80f,.35f,"双脚飞踹"),
             MotionId.Stagger=>(.38f,.077f,"受击"),
             MotionId.GuardImpact=>(.43f,.125f,"格挡受力"),
-            MotionId.Down=>(.83f,.68f,"力竭跪伏"),
-            MotionId.Recover=>(.74f,.32f,"起身"),
+            MotionId.Down=>(.83f,.68f,"受击倒地"),
+            MotionId.Recover=>(.74f,.32f,"倒地起身"),
             MotionId.Proud=>(2.4f,.88f,"得意"),
             _=>(4,1.05f,"战斗待机")
         };
@@ -122,12 +132,20 @@ namespace BigFish.Motion
         public static FishPose Read(MotionId id,float t,float clock)
         {
             t=Clamp01(t);
+            FishPose p;
             if(id==MotionId.Pivot || id==MotionId.TailSweep)
-                return Turn(id,t,clock);
-            if(id==MotionId.Hop || id==MotionId.Breach)
-                return Leap(id,t,clock);
-            var p=BasePose(id,t,clock);
-            Refine(ref p,id,t,clock);
+                p=Turn(id,t,clock);
+            else if(id==MotionId.Hop || id==MotionId.Breach)
+                p=Leap(id,t,clock);
+            else
+            {
+                p=BasePose(id,t,clock);
+                Refine(ref p,id,t,clock);
+                if(id is MotionId.Down or MotionId.Recover)
+                    Knockdown(ref p,t,id==MotionId.Recover);
+            }
+            float palm=id==MotionId.DoublePalm?Arc(t,.06f,.268f,.46f,.79f):0;
+            p.near.CloseFist(palm);p.far.CloseFist(palm);
             return p;
         }
 
@@ -144,10 +162,10 @@ namespace BigFish.Motion
                 blink=Max(Arc(blinkTime,1.03f,1.095f,1.112f,1.19f),Arc(blinkTime,3.42f,3.47f,3.48f,3.57f)),
                 grin=.18f+.11f*wave,
                 lead=new(.128f,0,.119f,0,-6),back=new(-.162f,0,.118f,0,29,.50f),
-                near=new(.162f+.014f*wave,.042f+.016f*lag,-.203f,-31+5*lag,.52f,.46f,.4f,0,0,.1f),
-                // Rest palm-down. Blend this forearm roll out as the next hand goal takes over.
-                far=new(.346f+.011f*lag,.131f+.016f*wave,.071f,-23-6*wave,.46f,.5f,.20f,0,0,-.10f)
-                    {roll=-16}
+                near=new(.169f+.014f*wave,.218f+.013f*lag,-.202f,51+4*lag,1,.46f,.38f,0,0,.1f)
+                    {roll=-38},
+                far=new(.322f+.011f*lag,.157f+.014f*wave,.091f,23+4*wave,1,.5f,.24f,0,0,-.10f)
+                    {roll=55}
             };
             if(id==MotionId.Breathe)return p;
             var info=Info(id);
@@ -319,22 +337,6 @@ namespace BigFish.Motion
                     p.near=p.near.To(new(.019f,.024f,-.344f,-18,.31f),a);
                     p.far=p.far.To(new(.189f,.219f,.324f,64,.13f),a);
                     break;
-                case MotionId.Down:
-                case MotionId.Recover:
-                {
-                    float u=id==MotionId.Down?t:1-t;
-                    float fall=Ease(u,0,.62f),sink=Ease(u,.39f,.91f);
-                    float bob=Arc(u,.45f,.65f,.67f,.87f);
-                    p.pelvis-=17*fall;p.dip+=.273f*fall+.015f*bob;p.forward-=.18f*fall;
-                    p.lean+=39*sink;p.nod+=29*sink;p.cant-=7*fall;
-                    p.look-=13*sink;p.open-=15*fall;
-                    p.cloth+=6*bob;p.flare+=11*fall;
-                    p.hair+=25*bob;p.tail+=11*fall-19*sink;p.sweep+=24*fall;
-                    p.blink=Max(p.blink,sink);p.grin*=1-sink;
-                    p.near=p.near.To(new(.245f,.048f,-.274f,-22,.59f),fall);
-                    p.far=p.far.To(new(.321f,.063f,.172f,-18,.56f),fall);
-                    break;
-                }
                 case MotionId.Proud:
                 {
                     float yay=Arc(t,.06f,.31f,.73f,1);

@@ -19,6 +19,7 @@ Shader "EF Studio/Soft Portrait"
     _Blue("Thread B",Vector)=(1,1,1,1)
     _Exposure("Exposure",Range(0,2))=1
     _Gloss("Hair sheen",Range(0,3))=1
+    [HideInInspector]_ClothFloor("Cloth contact plane",Vector)=(0,0,0,0)
     [HideInInspector]_Head("Head",Vector)=(0,1.5,0,0)
     [HideInInspector]_Front("Front",Vector)=(0,0,-1,0)
     [HideInInspector]_Up("Up",Vector)=(0,1,0,0)
@@ -30,7 +31,7 @@ Shader "EF Studio/Soft Portrait"
  #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
  #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
  CBUFFER_START(UnityPerMaterial)
- float4 _Tint,_Shade,_Packed,_Style,_Extra,_Red,_Green,_Blue,_Head,_Front,_Up;
+ float4 _Tint,_Shade,_Packed,_Style,_Extra,_Red,_Green,_Blue,_Head,_Front,_Up,_ClothFloor;
  float _Mode,_Gloss,_Exposure;
  CBUFFER_END
  TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
@@ -39,8 +40,15 @@ Shader "EF Studio/Soft Portrait"
  #define READ(tex,coord) SAMPLE_TEXTURE2D(tex,sampler_BaseMap,coord)
  struct A {float4 p:POSITION;float3 n:NORMAL;float4 t:TANGENT;float4 col:COLOR;float2 uv:TEXCOORD0;float2 aux:TEXCOORD1;float2 rg:TEXCOORD2;float2 ba:TEXCOORD3;};
  struct V {float4 clipPos:SV_POSITION;float3 pos:TEXCOORD0;float3 n:TEXCOORD1;float4 t:TEXCOORD2;float4 uv:TEXCOORD3;float4 neck:TEXCOORD4;float4 col:COLOR;};
+ // Optional contact after skinning, including locks weighted partly to the
+ // chest. The zero plane leaves other instances and normal poses unchanged.
+ float3 contactPosition(float3 local){
+    float3 pos=TransformObjectToWorld(local);
+    float height=dot(float4(pos,1),_ClothFloor);
+    return pos-_ClothFloor.xyz*min(0,height);
+ }
  V vert(A i){
-    V o;o.pos=TransformObjectToWorld(i.p.xyz);o.clipPos=TransformWorldToHClip(o.pos);
+    V o;o.pos=contactPosition(i.p.xyz);o.clipPos=TransformWorldToHClip(o.pos);
     o.n=TransformObjectToWorldNormal(i.n);o.t=float4(TransformObjectToWorldDir(i.t.xyz),i.t.w*GetOddNegativeScale());
     o.uv=float4(i.uv,i.aux);o.neck=float4(i.rg,i.ba);o.col=i.col;return o;
  }
@@ -187,7 +195,7 @@ Shader "EF Studio/Soft Portrait"
  #pragma fragment depth
  float3 _LightDirection;
  float4 castVert(A i):SV_POSITION {
-   float3 pos=TransformObjectToWorld(i.p.xyz);
+   float3 pos=contactPosition(i.p.xyz);
    return ApplyShadowClamping(TransformWorldToHClip(ApplyShadowBias(pos,TransformObjectToWorldNormal(i.n),_LightDirection)));
  }
  half4 depth():SV_Target{if(_Mode<0||_Mode==9)discard;return 0;}

@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace Cd.Duel
 {
-    // Only used by AutumnCableway. Keep the combat bounds independent of framing.
+    // Perspective duel cameras keep the combat bounds independent of framing.
     [RequireComponent(typeof(Camera), typeof(CloudeDuel))]
     [DisallowMultipleComponent]
     public sealed class CablewayFraming : MonoBehaviour
@@ -54,4 +54,3 @@ namespace Cd.Duel
         }
     }
 }
-

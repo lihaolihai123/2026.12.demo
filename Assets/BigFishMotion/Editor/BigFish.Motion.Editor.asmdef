@@ -1,0 +1,11 @@
+{
+    "name": "BigFish.Motion.Editor",
+    "rootNamespace": "BigFish.Motion.Editor",
+    "references": [
+        "BigFish.Motion"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "autoReferenced": false
+}

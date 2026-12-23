@@ -4,7 +4,7 @@
 
 ## 切换角色
 
-四张地图默认由 P1 操控大肥鱼，P2 操控克劳德。按 **F2** 切换 P1，按 **F3** 切换 P2 或电脑陪练。换人会重开整场并清空比分，允许双方选同一角色。按 **R** 或 **Tab** 时保留当前角色。要修改场景的默认阵容，在主相机的 Cloude Duel 组件中勾选或取消对应的 P1 Big Fish、P2 Big Fish。
+直接打开下列六张地图时，默认由 P1 操控大肥鱼，P2 操控克劳德。按 **F2** 切换 P1，按 **F3** 切换 P2 或电脑陪练。换人会重开整场并清空比分，允许双方选同一角色。按 **R** 或 **Tab** 时保留当前角色。要修改场景的默认阵容，在主相机的 Cloude Duel 组件中勾选或取消对应的 P1 Big Fish、P2 Big Fish。
 
 两名角色使用相同的战斗规则、按键和连招。新版联机请从 [MainMenu](Adventure.md) 进入，双方可以各自选角。旧版命令行联机入口保留克劳德镜像对战。
 
@@ -18,8 +18,10 @@
 | 神社庭院 | [SunsetShrine.unity](../Assets/Scenes/SunsetShrine.unity) |
 | 赛博竞技场 | [CyberSakura.unity](../Assets/Scenes/CyberSakura.unity) |
 | 罗马斗兽场 | [RomanColosseum.unity](../Assets/Scenes/RomanColosseum.unity) |
+| 秋谷索道 | [AutumnCableway.unity](../Assets/Scenes/AutumnCableway.unity) |
+| 秋谷索道站 | [AutumnGorge.unity](../Assets/Scenes/AutumnGorge.unity) |
 
-三个 3D 场地沿用原有横向格斗规则和操作，使用透视相机。模型、贴图、材质和场地预制体放在 [Assets/Art/Arenas](../Assets/Art/Arenas) 的同名文件夹内。神社的飘落花瓣由 `FallingSakura.anim` 控制。赛博场地的 `Rear Deck` 和斗兽场的 `Stand Base` 用于遮住模型空隙，可以在对应场地预制体下单独关闭。从主菜单进入时，选人页可按 M 选择场地，联机由房主选图。
+五个 3D 场地沿用原有横向格斗规则和操作，使用透视相机。模型、贴图、材质和场地预制体放在 [Assets/Art/Arenas](../Assets/Art/Arenas) 的同名文件夹内。神社的飘落花瓣由 `FallingSakura.anim` 控制。赛博场地的 `Rear Deck` 和斗兽场的 `Stand Base` 用于遮住模型空隙，可以在对应场地预制体下单独关闭。主菜单的选人页可按 M 切换前四张地图，联机由房主选图。两张秋谷地图可在编辑器内直接打开。
 
 ## 原版街景
 
@@ -68,7 +70,7 @@ U 可将地面对手短暂打起，试试 U → I 或 K → U → 空格。非�
 
 - 先赢两局获胜。每局 100 秒，300 HP。血量归零或时间结束时按剩余生命比较，平血或同时倒下不计分，继续加赛。每局恢复生命、能量和防御，重置计时、位置和未完成的突破进度。两人同帧出招可相互命中。
 - 血条下方绿色分段条是防御。挡住普通拳脚消耗 25 点防御，挡住脉冲消耗 60 点。格挡承受 6% 的伤害。破防后硬直 72 帧，防御值为零时无法格挡。停止成功格挡一段时间后自动回防。
-- 开局 50 能量。普通拳腿命中或被格挡回复 13，挥空不回复。消耗 50 释放中距离脉冲，利用重直拳动作发出。
+- 开局 50 能量。普通拳腿命中或被格挡回复 13，挥空不回复。消耗 50 释放中距离脉冲。
 - 能量满 100 后可原地蓄力 3 秒。松开保留进度，蓄力中受击保留 90%。完成后消耗 50 能量，伤害提高 20%，脚下光圈变亮。每人每场限一次，后续小局保留加成。
 - 陪练采用本地定时策略，会靠近、出招和防御。它与玩家共用一套命中、能量和受击规则。
 
@@ -109,18 +111,18 @@ U 可将地面对手短暂打起，试试 U → I 或 K → U → 空格。非�
 | I 回旋踢 | 14 | 7 | 35 | 3 |
 | 空格 脉冲 | 10 | 6 | 30 | 3 |
 
-下表是 [Strike](../Assets/Scripts/Contracts/Strike.cs) 的原始动画和判定帧。第一帧对应片段时间 0。两种模式都加速采样前摇和收招，命中区间逐帧播放。打开 Game 视图 Gizmos，勾选 Main Camera 上的 Show Boxes，绿色是受击区，红色是当前攻击区。
+下表列出 [Strike](../Assets/Scripts/Contracts/Strike.cs) 里的基础战斗帧和判定区间。本地和联机对战按上表缩短起手和收招，保留命中区间。打开 Game 视图 Gizmos，勾选 Main Camera 上的 Show Boxes，绿色是受击区，红色是当前攻击区。
 
-| 招式 | 动作 | 总帧 | 命中帧 | 基础伤害 |
-|---|---|---:|---:|---:|
-| 刺拳 | Jab | 29 | 11–14 | 24 |
-| 正踢 | FrontKick | 43 | 19–24 | 34 |
-| 重直拳 | Cross | 49 | 17–21 | 43 |
-| 回旋踢 | Roundhouse | 65 | 28–34 | 56 |
-| 脉冲 | Cross | 49 | 18–24 | 65 |
+| 招式 | 总帧 | 命中帧 | 基础伤害 |
+|---|---:|---:|---:|
+| 刺拳 | 29 | 11–14 | 24 |
+| 正踢 | 43 | 19–24 | 34 |
+| 重直拳 | 49 | 17–21 | 43 |
+| 回旋踢 | 65 | 28–34 | 56 |
+| 脉冲 | 49 | 18–24 | 65 |
 
-[CloudeView](../Assets/Scripts/Unity/CloudeView.cs) 直接按战斗帧采样预制体控制器内的动画，格挡和下蹲保持中段。当前缺少专用受击、倒地和胜利片段，受击使用脊柱后仰和击退，倒地使用蹲姿配合根节点旋转。克劳德使用原版预制体，大肥鱼使用 [BigFishCombat](../Assets/Prefabs/Characters/BigFishCombat.prefab) 变体。后续换模型需验证骨架、动作映射和命中距离。
+[CloudeView](../Assets/Scripts/Unity/CloudeView.cs) 使用[新版角色预制体](CharacterRigs.md#当前战斗模型)，只更新角色整体的位置和朝向。两人在攻击、跳跃、格挡、下蹲、受击和 KO 时均保持 A 姿。下蹲仍会降低受击区，跳跃仍有高度和落地判定。镜头在角色跳起时适当拉远，落地后恢复原取景，场地边界保持不变。
 
-在 Test Runner 的 EditMode 下运行 Cd.Combat.EditMode.Tests。还需在 Game 视图验证换边后左右拳脚贴合、多人键盘同时按键和连续重开。
+在 Test Runner 的 EditMode 下运行 Cd.Combat.EditMode.Tests。在 Game 视图中观察判定框、命中特效和血条，检查换边后的攻击方向及伤害。用 F2、F3 检查同角色对战和换人重开。
 
-动作数据出处及改编记录见 [CloudeMotionCredits.txt](../Assets/Models/Characters/Cloude/CloudeMotionCredits.txt)。
+旧版动作数据出处及改编记录见 [CloudeMotionCredits.txt](../Assets/Models/Characters/Cloude/CloudeMotionCredits.txt)。

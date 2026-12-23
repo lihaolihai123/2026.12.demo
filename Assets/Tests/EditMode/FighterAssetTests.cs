@@ -1,42 +1,71 @@
 using System.Linq;
 using NUnit.Framework;
 using UnityEditor;
+using UnityEditor.SceneManagement;
 using UnityEngine;
 
 namespace Cd.Combat.Tests
 {
     public class FighterAssetTests
     {
-        [TestCase("Cloude")]
-        [TestCase("BigFishCombat")]
-        public void DuelPrefabSupportsAllCombatPoses(string prefabName)
+        const string Cloude = "Assets/EFStudio/Cloude06.prefab";
+        const string BigFish = "Assets/EFStudio/BigFish07.prefab";
+
+        [TestCase(Cloude, 24, 43)]
+        [TestCase(BigFish, 1, 16)]
+        public void FighterPreservesSkinAndRestPoseWithoutAnimation(string path, int meshes, int shapes)
         {
-            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(
-                $"Assets/Prefabs/Characters/{prefabName}.prefab");
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path);
             Assert.IsNotNull(prefab);
-            var controller = prefab.GetComponent<Animator>().runtimeAnimatorController;
-            Assert.IsNotNull(controller);
-            var clips = controller.animationClips.ToDictionary(clip => clip.name);
-            foreach (string name in new[] { "Ready", "Advance", "Retreat", "Crouch", "Guard", "Jump" })
-                Assert.IsTrue(clips.ContainsKey(name), name);
-
-            foreach (var id in new[] { MoveId.Normal, MoveId.Heavy, MoveId.Kick, MoveId.Roundhouse, MoveId.Ultimate })
+            Assert.IsEmpty(prefab.GetComponentsInChildren<Animator>(true));
+            Assert.IsEmpty(prefab.GetComponentsInChildren<Animation>(true));
+            var skins = prefab.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+            Assert.AreEqual(meshes, skins.Length);
+            Assert.AreEqual(shapes, skins.Sum(r => r.sharedMesh.blendShapeCount));
+            foreach (var skin in skins)
             {
-                var move = Strike.Get(id);
-                Assert.IsTrue(clips.TryGetValue(move.Clip, out var clip), move.Clip);
-                Assert.GreaterOrEqual(Mathf.RoundToInt(clip.length * MatchRules.FramesPerSecond),
-                    move.Frames - 1, move.Clip);
+                Assert.IsNotNull(skin.rootBone, skin.name);
+                Assert.AreSame(skins[0].rootBone, skin.rootBone, skin.name);
+                Assert.IsTrue(skin.bones.All(b => b), skin.name);
+                Assert.IsTrue(skin.sharedMaterials.All(m => m && m.shader), skin.name);
             }
 
-            foreach (var clip in clips.Values)
+            foreach (string asset in AssetDatabase.GetDependencies(path))
             {
-                var paths = AnimationUtility.GetCurveBindings(clip)
-                    .Where(b => b.type == typeof(Transform) && b.path.Length > 0)
-                    .Select(b => b.path).Distinct().ToArray();
-                Assert.IsTrue(paths.Any(path => path.EndsWith("/Hips")), clip.name);
-                foreach (var path in paths)
-                    Assert.IsNotNull(prefab.transform.Find(path), $"{clip.name} / {path}");
+                Assert.IsFalse(asset.EndsWith(".controller") || asset.EndsWith(".overrideController")
+                    || asset.EndsWith(".anim") || asset.EndsWith("CharacterClothSway.cs"), asset);
+                if (AssetImporter.GetAtPath(asset) is ModelImporter model)
+                    Assert.IsFalse(model.importAnimation, asset);
             }
+
+            var bones = prefab.GetComponentsInChildren<Transform>(true);
+            foreach (var side in new[] { ".L", ".R" })
+            {
+                var shoulder = bones.Single(b => b.name == "腕" + side).position;
+                var wrist = bones.Single(b => b.name == "手首" + side).position;
+                Assert.Less(wrist.y, shoulder.y - .2f);
+                Assert.Greater(Mathf.Abs(wrist.x), Mathf.Abs(shoulder.x) + .2f);
+            }
+        }
+
+        [TestCase("CloudeDuel")]
+        [TestCase("SunsetShrine")]
+        [TestCase("CyberSakura")]
+        [TestCase("RomanColosseum")]
+        [TestCase("AutumnCableway")]
+        [TestCase("AutumnGorge")]
+        public void ArenaUsesBothStaticFighters(string name)
+        {
+            var scene = EditorSceneManager.OpenPreviewScene($"Assets/Scenes/{name}.unity");
+            try
+            {
+                var duel = scene.GetRootGameObjects().SelectMany(o => o.GetComponentsInChildren<MonoBehaviour>(true))
+                    .Single(b => b && b.GetType().FullName == "Cd.Duel.CloudeDuel");
+                using var data = new SerializedObject(duel);
+                Assert.AreEqual(Cloude, AssetDatabase.GetAssetPath(data.FindProperty("fighter").objectReferenceValue));
+                Assert.AreEqual(BigFish, AssetDatabase.GetAssetPath(data.FindProperty("bigFish").objectReferenceValue));
+            }
+            finally { EditorSceneManager.ClosePreviewScene(scene); }
         }
     }
 }

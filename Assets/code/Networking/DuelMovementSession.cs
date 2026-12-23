@@ -177,7 +177,6 @@ namespace ArenaDemo.Networking
                 nextPing = Time.unscaledTime + .5f;
             }
             MatchSnapshot? pose = null;
-            float? hostActionFrame = null;
             if (!isHost && playing)
             {
                 bool blocked = duel.MenuBlocksInput || !Application.isFocused;
@@ -189,12 +188,11 @@ namespace ArenaDemo.Networking
                 {
                     // Replay only P1 on a smooth clock. P2 keeps the current local input,
                     // even on renders between two distinct authoritative snapshots.
-                    pose = opponent.Apply(pose ?? latest.View(), Time.unscaledDeltaTime, out float action);
-                    hostActionFrame = action;
+                    pose = opponent.Apply(pose ?? latest.View(), Time.unscaledDeltaTime, out _);
                     TrackConnection();
                 }
             }
-            duel.ShowNetworkFrame(latest, isHost, playing, pose, ping, hostActionFrame);
+            duel.ShowNetworkFrame(latest, isHost, playing, pose, ping);
         }
 
         void TrackConnection()

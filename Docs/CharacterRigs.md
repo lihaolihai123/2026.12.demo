@@ -1,5 +1,13 @@
 # 角色预制体与衣物控制
 
+## 当前战斗模型
+
+六张对战地图使用 [BigFish07](../Assets/EFStudio/BigFish07.prefab) 和 [Cloude06](../Assets/EFStudio/Cloude06.prefab)。模型保留原始蒙皮、骨架、表情形态键和材质，保持导入时的 A 姿。两名角色均未挂载 Animator、Animation、动作控制器或衣物摆动脚本。EFHeadFrame 只读取头部朝向以更新面部光照。
+
+[CloudeView](../Assets/Scripts/Unity/CloudeView.cs) 生成角色时以蒙皮根骨所在高度对齐地面。两个模型的初始朝向为 -Z，对战时整体转向对手。移动、跳跃和击退只改变角色根物体的位置，判定和伤害由[对战程序](CloudeDuel.md#调试与扩展)计算。
+
+## 旧版预制体（保留供参考）
+
 用 Git LFS 拉取模型和贴图，等待 Unity 导入完成。角色位于 [Assets/Prefabs/Characters](../Assets/Prefabs/Characters)。将预制体拖入 URP 场景并添加方向光。进入播放模式后，平移角色根物体或改变朝向即可观察裙摆惯性。直接拖入 FBX 会缺少预制体上的摆动组件。
 
 | 预制体 | 动画与表情 | 衣物控制 |
@@ -9,7 +17,7 @@
 | [BigFish](../Assets/Prefabs/Characters/BigFish.prefab) | A 姿，16 个表情，未挂动作控制器 | 8 条三节裙链和 3 条两节围裙链。围裙跟随相邻前裙，抬腿时前后裙根可避让 |
 | [BigFishCombat](../Assets/Prefabs/Characters/BigFishCombat.prefab) | BigFish 的战斗变体，挂载独立的 [12 段动作和控制器](../Assets/Animations/Characters/BigFish)，待机时眨眼 | 动作包含裙摆和围裙根部旋转，另叠加轻量惯性 |
 
-本地对战使用 BigFishCombat。动作按克劳德的原始节奏转到大肥鱼的骨架，保留目标骨长并校正站立高度。战斗变体使用 [独立材质](../Assets/Materials/Characters/BigFish/Duel) 和 [战斗着色器](../Assets/Shaders/Characters/BigFishDuel.shader)，原始 A 姿预制体仍可单独使用。[操作说明](CloudeDuel.md#切换角色)
+旧版对战使用 BigFishCombat。动作按克劳德的原始节奏转到大肥鱼的骨架，保留目标骨长并校正站立高度。战斗变体使用 [独立材质](../Assets/Materials/Characters/BigFish/Duel) 和 [战斗着色器](../Assets/Shaders/Characters/BigFishDuel.shader)，原始 A 姿预制体仍可单独使用。[操作说明](CloudeDuel.md#切换角色)
 
 两人均使用 Generic 和独立 Avatar。朝向为 +Z，Root 在地面，Hips 控制骨盆。以米为单位，含头发的装配高度约 1.70 米和 1.75 米。身体、四肢、手指共 53 条主骨路径一致。静止角度和身材不同，跨角色复用 Generic 曲线时需校正关节角度和脚底位置。单顶点最多 4 个骨骼权重。保留顶点色和第二套 UV，供克劳德礼服着色器使用。
 

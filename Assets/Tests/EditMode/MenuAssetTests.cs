@@ -65,8 +65,8 @@ namespace Cd.Combat.Tests
                 var path = $"Assets/Scenes/{stage}.unity";
                 CollectionAssert.Contains(scenes, path);
                 var dependencies = AssetDatabase.GetDependencies(path);
-                foreach (var prefab in new[] { "BigFishCombat", "Cloude" })
-                    CollectionAssert.Contains(dependencies, $"Assets/Prefabs/Characters/{prefab}.prefab");
+                foreach (var prefab in new[] { "BigFish07", "Cloude06" })
+                    CollectionAssert.Contains(dependencies, $"Assets/EFStudio/{prefab}.prefab");
             }
         }
     }

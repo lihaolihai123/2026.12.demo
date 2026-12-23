@@ -25,6 +25,7 @@ namespace Cd.Duel
         [SerializeField] DuelHud hud;
         CloudeView one,two;
         Camera lens;
+        float battleHalfHeight, restingCameraY;
         MaterialPropertyBlock stageData;
         [SerializeField] DuelSoundBank sounds;
         DuelEffects effects;
@@ -47,6 +48,11 @@ namespace Cd.Duel
         void Awake()
         {
             lens=GetComponent<Camera>();
+            battleHalfHeight=lens.orthographicSize;
+            restingCameraY=transform.position.y;
+            // A straight jumping fighter needs the same headroom in all perspective arenas.
+            if (!lens.orthographic && !TryGetComponent<CablewayFraming>(out _))
+                gameObject.AddComponent<CablewayFraming>();
             networkMovement |= System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-duelOnline") >= 0;
             var menu = DuelMenu.Instance;
             if(menu)
@@ -233,7 +239,7 @@ namespace Cd.Duel
 
         int lastPing = -1;
         internal void ShowNetworkFrame(DuelMovement.CombatFrame state, bool host, bool joined,
-            MatchSnapshot? predicted, int ping, float? hostActionFrame)
+            MatchSnapshot? predicted, int ping)
         {
             networkState = state.View();
             Hits[0]=state.Hits1; Hits[1]=state.Hits2;
@@ -269,11 +275,11 @@ namespace Cd.Duel
                 OnCombat(state.SecondHit.ToEvent(state.Round, FighterId.Rival));
             }
             finish = state.EndTicks / (float)MatchRules.FramesPerSecond;
-            lens.orthographicSize = Mathf.Max(1.81f, ((float)DuelMovement.Rules.ArenaHalfWidth + EdgeMargin) /
+            battleHalfHeight = Mathf.Max(1.81f, ((float)DuelMovement.Rules.ArenaHalfWidth + EdgeMargin) /
                 Mathf.Max(.1f, lens.aspect));
             float dt = Mathf.Min(.1f, Time.deltaTime);
             if (hud) hud.Advance(dt);
-            Present(dt, predicted, hostActionFrame);
+            Present(dt, predicted);
             if (!hud) return;
             if (!joined) hud.intro.alpha = 0;
             if (networkState.IsRoundOver && hud.victory.activeSelf)
@@ -288,7 +294,7 @@ namespace Cd.Duel
 
         void UpdateArenaBounds()
         {
-            float halfWidth = lens.orthographicSize * lens.aspect - EdgeMargin;
+            float halfWidth = battleHalfHeight * lens.aspect - EdgeMargin;
             match.SetVisibleHalfWidth(System.Math.Max(rules.MinSeparation / 2, halfWidth));
         }
 
@@ -301,18 +307,30 @@ namespace Cd.Duel
             transform.position = position;
         }
 
-        void Present(float dt, MatchSnapshot? predicted = null, float? hostActionFrame = null)
+        void Present(float dt, MatchSnapshot? predicted = null)
         {
-            // Only poses and swing cues follow prediction. HUD, score and contact effects
+            // Position, facing and swing cues follow prediction. HUD, score and contact effects
             // are driven exclusively by the confirmed frame in ShowNetworkFrame.
             var visual = predicted ?? State;
             effects.Observe(visual);
             var a=visual.Player; var b=visual.Rival;
-            one.Apply(a,b,finish,hostActionFrame);
-            two.Apply(b,a,finish);
+            one.Apply(a);
+            two.Apply(b);
             ApplyCameraShake(dt);
-            if (!lens.orthographic)
+            if (lens.orthographic)
             {
+                // The street quad follows the camera. Anchor the floor in the viewport
+                // while zooming, keeping the simulation's arena width independent.
+                float height = Mathf.Max((float)a.Y, (float)b.Y);
+                float zoom = 1f + Mathf.SmoothStep(0, .30f, Mathf.InverseLerp(.06f, 1.57f, height));
+                lens.orthographicSize = battleHalfHeight * zoom;
+                var eye = transform.position;
+                eye.y = restingCameraY * zoom;
+                transform.position = eye;
+            }
+            else
+            {
+                lens.orthographicSize = battleHalfHeight;
                 // Match the duel width at the fighters' plane, including narrow online windows.
                 float depth = Vector3.Dot(new Vector3(0, 1.4f, 0) - transform.position, transform.forward);
                 lens.fieldOfView = 2f * Mathf.Atan2(lens.orthographicSize, depth) * Mathf.Rad2Deg;

@@ -152,6 +152,24 @@ namespace BigFish.Motion.Checks
             }
         }
 
+        [TestCase(1)]
+        [TestCase(-1)]
+        public void LeadPalmRestsDownThroughTheBreathingCycle(int facing)
+        {
+            root.rotation=Quaternion.Euler(0,-90*facing,0);
+            string side=facing>0?".L":".R";
+            var wrist=joints.Single(j=>j.name=="手首"+side);
+            var index=joints.Single(j=>j.name=="人指１"+side);
+            var little=joints.Single(j=>j.name=="小指１"+side);
+            for(int i=0;i<24;i++)
+            {
+                rig.Sample(MotionId.Breathe,i/24f,i/6f,facing);
+                var palm=facing*Vector3.Cross(index.position-wrist.position,little.position-wrist.position).normalized;
+                Assert.Less(palm.y,-.75f);
+                Assert.Less(Mathf.Abs(palm.z),.3f);
+            }
+        }
+
         [Test] public void StandaloneSceneHasNoGameDriverAndCoversEveryCue()
         {
             var scene=EditorSceneManager.OpenPreviewScene("Assets/BigFishMotion/BigFishPreview.unity");

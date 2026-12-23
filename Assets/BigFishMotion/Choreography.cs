@@ -145,7 +145,9 @@ namespace BigFish.Motion
                 grin=.18f+.11f*wave,
                 lead=new(.128f,0,.119f,0,-6),back=new(-.162f,0,.118f,0,29,.50f),
                 near=new(.162f+.014f*wave,.042f+.016f*lag,-.203f,-31+5*lag,.52f,.46f,.4f,0,0,.1f),
-                far=new(.346f+.011f*lag,.131f+.016f*wave,.071f,-23-6*wave,.46f,.5f,.64f,0,0,-.15f)
+                // Rest palm-down. Blend this forearm roll out as the next hand goal takes over.
+                far=new(.346f+.011f*lag,.131f+.016f*wave,.071f,-23-6*wave,.46f,.5f,.20f,0,0,-.10f)
+                    {roll=-16}
             };
             if(id==MotionId.Breathe)return p;
             var info=Info(id);

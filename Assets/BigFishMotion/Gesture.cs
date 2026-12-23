@@ -69,8 +69,8 @@ namespace BigFish.Motion
             p.near.reach+=free*(.015f*Sin(q-1.14f)-.012f*listen);
             p.far.reach+=free*(.018f*slow-.03f*shift);
             p.near.roll+=free*(-13+7*Sin(q-1.1f));
-            p.far.roll+=free*(12+9*Sin(q-.37f));
-            p.far.inward+=free*(-.085f+.08f*Sin(q-.1f));
+            p.far.roll+=free*3*Sin(q-.37f);
+            p.far.inward+=free*.036f*Sin(q-.1f);
             p.near.inward+=free*(.06f-.075f*Sin(q-1.62f));
             p.crest=free*6*Sin(q*.5f-1.2f);
             p.carry=free*4*Sin(q-1.75f);

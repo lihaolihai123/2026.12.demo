@@ -6,10 +6,12 @@ Shader "Infinite Rice/Salt and porcelain"
  Cull Off
  HLSLINCLUDE
  #include "TideCommon.hlsl"
+ #include "RiceWave.hlsl"
  #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
  struct Vert{float4 p:POSITION;float3 n:NORMAL;float4 col:COLOR;float2 uv:TEXCOORD0;};
  struct Vary{float4 pos:SV_POSITION;float3 p:TEXCOORD0;float3 normal:TEXCOORD1;half3 c:COLOR;float2 uv:TEXCOORD2;float3 local:TEXCOORD3;};
  Vary mainVert(Vert v){
+    v.p.xyz=RiceWave(v.p.xyz,v.uv);
     Vary o;
     if(v.uv.x==4||v.uv.x==6){
         float wave=sin(v.p.x*5+v.p.z*3+v.p.y*4+F*.063);
@@ -84,7 +86,7 @@ Shader "Infinite Rice/Salt and porcelain"
         c+=float3(.38,.62,.93)*(g*.87+.078*ring+.31*rim);
         float horizon=pulse(R.y-.01,.28)*saturate(.34+N.y);
         c+=horizon*float3(.035,.097,.16)+.43*pow(gloss,165);
-        c+=float3(.029,.17,.38)*smoothstep(.5,.98,dot(-N,float3(0,1,0)))*smoothstep(288,303,F);
+        if(i.uv.y> -70)c+=float3(.029,.17,.38)*smoothstep(.5,.98,dot(-N,float3(0,1,0)))*smoothstep(288,303,F);
     }else if(mat==3){
         float y=saturate(i.uv.y*.5+.55);
         float up=dot(N,sunDir());
@@ -111,15 +113,24 @@ Shader "Infinite Rice/Salt and porcelain"
         c+=rim*float3(.11,.38,.52)*dark;
     }
     if(SETNUM>1.5){
-        float shade=1-smoothstep(_RiceClock.z-.44,_RiceClock.z+.62,pos);
-        if(mat!=2&&mat!=3&&mat!=8&&p.y<.33)c*=lerp(1.,float3(.18,.34,.55),shade*.87);
+        // The sea is drawn by the sky pass, which cannot depth-test debris.
+        if(i.uv.y< -90)clip(p.y+3.16);
+        if(i.uv.y< -70 || (mat==5 && p.y<0)){
+            float warning=(1-smoothstep(_RiceClock.z-.44,_RiceClock.z+.62,pos))*smoothstep(288,291,F);
+            float load=smoothstep(329.,339.,F);
+            float contact=1-smoothstep(3.04,4.25,pos);
+            float softBowl=1-smoothstep(3.2,8.6,length(p.xz+float2(.71,-.83)));
+            float nearFoot=1-smoothstep(.02,1.65,_IRBowl.y);
+            float occlusion=max(lerp(.87*warning,.57*softBowl,load),.98*contact*nearFoot);
+            c*=lerp(1.,float3(.18,.34,.55),occlusion);
+        }
         if(mat==12){
             float a=atan2(p.z,p.x);
             float lines=abs(sin(a*13+.34*sin(pos*4)+.65*n2(p.xz*2)));
-            float spread=saturate((F-333)*1.48-pos);
-            float crack=(1-smoothstep(.022,.089,lines))*smoothstep(333.7,337,F)*spread;
+            float spread=saturate(3.17+(F-334.)*1.17-pos);
+            float crack=(1-smoothstep(.022,.089,lines))*smoothstep(334,336,F)*spread;
             c*=1-crack*.86;
-            c+=crack*float3(.71,1.53,2.4)*(1-smoothstep(342,355,F));
+            c+=crack*float3(.38,.85,1.42)*(1-smoothstep(342,355,F));
             c*=1-.46*(1-smoothstep(-.11,.15,p.y))*smoothstep(335,350,F);
         }
     }
@@ -138,6 +149,7 @@ Shader "Infinite Rice/Salt and porcelain"
  #pragma fragment frag
  float3 _LightDirection;
  float4 cast(Vert i):SV_POSITION{
+   i.p.xyz=RiceWave(i.p.xyz,i.uv);
    float3 p=TransformObjectToWorld(i.p.xyz);
    float3 n=TransformObjectToWorldNormal(i.n);
    return ApplyShadowClamping(TransformWorldToHClip(ApplyShadowBias(p,n,_LightDirection)));

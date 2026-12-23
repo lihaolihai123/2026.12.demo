@@ -10,7 +10,7 @@ using Q = UnityEngine.Quaternion;
 namespace InfiniteRice
 {
     // Blender XYZ -> Unity XZY. World motion is evaluated in three camera-relative sets.
-    internal sealed class V7Performance
+    internal sealed partial class V7Performance
     {
         internal struct Shot
         {
@@ -120,11 +120,19 @@ namespace InfiniteRice
         public Shot Read(float frame)
         {
             int i=Pair(frame,out float u);
-            if((i&1)!=0)foreach(var start in starts)if((start<87||start>123)&&i+1==2*(start-1)){u=0;break;}
+            float view=u;
+            if((i&1)!=0)foreach(var start in starts){
+                if(i+1!=2*(start-1))continue;
+                if(start<87||start>123)view=0;
+                if(start==131||start==245||start==289)u=0;
+                break;
+            }
             Shot a=camera[i], b=camera[i+1];
-            return new Shot{eye=V.Lerp(a.eye,b.eye,u),aim=V.Slerp(a.aim,b.aim,u),up=V.Slerp(a.up,b.up,u),
-                mm=Lerp(a.mm,b.mm,u),bowl=V.Lerp(a.bowl,b.bowl,u),turn=Q.Slerp(a.turn,b.turn,u),
+            var p=new Shot{eye=V.Lerp(a.eye,b.eye,view),aim=V.Slerp(a.aim,b.aim,view),up=V.Slerp(a.up,b.up,view),
+                mm=Lerp(a.mm,b.mm,view),bowl=V.Lerp(a.bowl,b.bowl,u),turn=Q.Slerp(a.turn,b.turn,u),
                 size=Lerp(a.size,b.size,u),cheek=V.Lerp(a.cheek,b.cheek,u)};
+            if(frame<131)Flight(frame,ref p);
+            return p;
         }
         // The fingers follow the turned silhouette in vessel coordinates.
         static readonly string[] Digits={"人指","中指","薬指","小指","親指"};
@@ -138,41 +146,7 @@ namespace InfiniteRice
             if(y<.103f)return Lerp(.158f,.179f,InverseLerp(.071f,.103f,y));
             return Lerp(.179f,.194f,InverseLerp(.103f,.143f,y));
         }
-        void Grip(float f){
-            var p=Read(Min(77,f));p.bowl+=actor.position;
-            Q inverse=Q.Inverse(p.turn);
-            float weight=1-SmoothStep(0,1,InverseLerp(77,81,f));
-            for(int i=0;i<2;i++){
-                int sign=i==0?1:-1;
-                var arm=limbs[i,0];var elbow=limbs[i,1];var hand=limbs[i,2];
-                var oldTurn=hand.rotation;
-                V upper=elbow.position-arm.position,lower=hand.position-elbow.position;
-                V desired=p.bowl+p.turn*(new V(sign*.1895f,.027f,.019f)*p.size);
-                var line=V.Lerp(hand.position,desired,weight)-arm.position;
-                var axis=line.normalized;
-                float d=Min(upper.magnitude+lower.magnitude-.0001f,line.magnitude);
-                float t=(d*d+upper.sqrMagnitude-lower.sqrMagnitude)/(2*d);
-                var middle=axis*t+V.ProjectOnPlane(upper,axis).normalized*Sqrt(Max(0,upper.sqrMagnitude-t*t));
-                arm.rotation=Q.FromToRotation(upper,middle)*arm.rotation;
-                elbow.rotation=Q.FromToRotation(hand.position-elbow.position,axis*d-middle)*elbow.rotation;
-                hand.rotation=p.turn*Q.Euler(0,sign*8.5f*weight,-sign*24*weight)*inverse*oldTurn;
-                for(int j=0;j<5;j++){
-                    for(int k=0;k<3;k++){
-                        Transform pivot=fingers[i,j,k];
-                        var end=k<2?fingers[i,j,k+1].position:pivot.position+(pivot.position-fingers[i,j,1].position)*.81f;
-                        V b=inverse*(end-p.bowl)/p.size;
-                        V radial=new V(b.x,0,b.z);
-                        float gap=Radius(b.y)+(j==4?.022f:j==3?.021f:j==2?.018f:j==1?.0165f:k==2?.010f:.014f);
-                        float adjust=Clamp(gap-radial.magnitude,j==4?0:-.019f,.047f);
-                        var reach=end-pivot.position;
-                        var q=Q.FromToRotation(reach,reach+p.turn*radial.normalized*(adjust*p.size));
-                        pivot.rotation=Q.Slerp(Q.identity,Q.RotateTowards(Q.identity,q,j==4?32:j==3?27:j==2?23:17),weight)*pivot.rotation;
-                    }
-                }
-            }
-        }
-        public void Pose(float f)
-        {
+        void KeyPose(float f){
             int frame=Pair(f,out float u);
             for(int i=0;i<bones.Length;i++){
                 var b=bones[i];int k=frame*bones.Length+i;
@@ -181,6 +155,11 @@ namespace InfiniteRice
                     Q.Inverse(b.parent)*Q.Slerp(a.q,next.q,u)*b.parent*b.q);
                 b.t.localScale=b.s*Lerp(a.scale,next.scale,u);
             }
+        }
+        public void Pose(float f){
+            KeyPose(f);
+            Drive(2*f-1);
+            int frame=Pair(f,out float u);
             for(int i=0;i<shape.Length;i++){
                 int k=frame*shape.Length+i;
                 skin.SetBlendShapeWeight(shape[i],100*Lerp(faces[k],faces[k+shape.Length],u));
@@ -190,7 +169,7 @@ namespace InfiniteRice
             for(int i=0;i<2;i++){
                 fingers[i,4,0].localRotation=thumbs[i,0];fingers[i,4,2].localRotation=thumbs[i,1];
             }
-            if(f<81)Grip(f);
+            AnimateHands(f);
             float surprise=Pulse(f,36,4), dip=Pulse(f,109,8), chew=Pulse(f,268,2.5f);
             void Add(int index,float amount)=>skin.SetBlendShapeWeight(index,Clamp(skin.GetBlendShapeWeight(index)+amount,0,100));
             Add(brow,33*surprise+16*Pulse(f,282,5)); Add(grin,11*Pulse(f,62,6)+9*chew);
@@ -206,25 +185,13 @@ namespace InfiniteRice
                 var ear=rig[side>0?"ear.L.001":"ear.R.001"];
                 ear.localRotation*=Q.Euler(0,side*(-10*surprise+5*chew),2*breath);
             }
-            if(f>=255&&f<272){
-                // Bring the fingertip to the curved cheek, then to the lower lip.
-                var hand=rig["手首.R"];
-                var tip=Tip;
-                var face=rig["頭"];
-                var local=Q.Inverse(actor.rotation)*face.rotation*Q.Inverse(headBind);
-                var touch=face.position+actor.rotation*(local*new V(-.047f,.0274f,-.063f));
-                var lip=face.position+actor.rotation*(local*new V(-.006f,.010f,-.084f));
-                float w=SmoothStep(0,1,InverseLerp(261.6f,265,f));
-                V target=V.Lerp(touch,lip,w);
-                float hold=SmoothStep(0,1,InverseLerp(257,261,f))*(1-SmoothStep(0,1,InverseLerp(265,268,f)));
-                hand.rotation=Q.Slerp(Q.identity,Q.FromToRotation(tip-hand.position,target-hand.position),hold)*hand.rotation;
-            }
             lightFrame.Apply();
         }
         static readonly int[] Signs={-1,1};
         Q headBind;
         public void RememberHead(){
             headBind=Q.Inverse(actor.rotation)*rig["頭"].rotation;
+            Calibrate();
             for(int i=0;i<2;i++){
                 string side=i==0?".L":".R";
                 thumbs[i,0]=rig["親指０"+side].localRotation;thumbs[i,1]=rig["親指２"+side].localRotation;

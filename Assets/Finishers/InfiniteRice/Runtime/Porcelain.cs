@@ -88,8 +88,10 @@ namespace InfiniteRice
                 V along=Q.AngleAxis(random.Range(-75,75),dir)*Sculpt.Tan(a);
                 var rot=Q.LookRotation(along,dir)*Q.Euler(random.Range(-16,16),0,0);
                 var tint=Color.Lerp(C(0xffdfa9),C(0xfffdf0),random.Range(.32f,1));
-                b.Ell(p,new V(.00456f,.0044f,.0091f)*random.Range(.85f,1.23f),tint,Grain,7,4,rot);
+                // The impact close-up resolves the rounded ends of each kernel.
+                b.Ell(p,new V(.00456f,.0044f,.0091f)*random.Range(.85f,1.23f),tint,Grain,10,6,rot);
             }
+            for(int i=0;i<b.uv.Count;i++)b.uv[i]+=new Vector2(.125f,0);
             return b;
         }
         public static Sculpt Whale(){

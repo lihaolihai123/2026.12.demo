@@ -123,8 +123,13 @@ namespace InfiniteRice
                 var x=d*5.18f;
                 float r=Sin(PI/k)*5.18f;
                 var at=x*Cos(PI/k);
-                Spire(m,Rad(a+PI/k)*5.18f,2.39f,.194f);
-                Arch(m,at,t,d,r,2.39f,.34f,true,rnd);
+                // The west bay is open to the sea, clear of the toss and strike.
+                float endAngle=i==5?207*Deg2Rad:a+PI/k;
+                Spire(m,Rad(endAngle)*5.18f,2.39f,.194f);
+                if(i==5){
+                    float half=13.5f*Deg2Rad,mid=endAngle-half;
+                    Arch(m,Rad(mid)*Cos(half)*5.18f,Sculpt.Tan(mid),Rad(mid),Sin(half)*5.18f,2.39f,.34f,true,rnd);
+                }else if(i!=6)Arch(m,at,t,d,r,2.39f,.34f,true,rnd);
                 for(int n=-3;n<4;n++){
                     V b=at+t*(r*n/3.75f);
                     float h=.62f;
@@ -195,13 +200,15 @@ namespace InfiniteRice
             }
             for(int k=0;k<12;k++){
                 float a=Tau*(k+.32f)/12;
+                // Keep the channel directly behind the face clear of sails.
+                if(k==5||k==6)a=k==5?2.30f:3.91f;
                 V basePt=Rad(a)*rnd.Range(38,53)-Y*2.96f; V d=Sculpt.Tan(a);
                 m.Tube(basePt-d*1.71f,basePt+d*1.71f,.31f,.19f,Blue,Glaze,6);
                 m.Tube(basePt,basePt+Y*3.51f,.038f,.011f,Gold,Stone,4);
                 for(int side=-1;side<=1;side+=2){
                     V top=basePt+Y*(side>0?3.46f:2.7f);
                     V end=basePt+d*side*1.37f+Y*.58f;
-                    m.Quad(basePt+Y*.45f,end,V.Lerp(end,top,.55f)+d*side*.16f,top,side>0?Ivory:Sand,Petal,-Rad(a));
+                    m.Quad(basePt+Y*.45f,end,V.Lerp(end,top,.55f)+d*side*.16f,top,side>0?C(0xa1c2cd):C(0x8bb4bf),Petal,-Rad(a));
                 }
             }
             return m;
@@ -210,14 +217,10 @@ namespace InfiniteRice
         // Keep the foundation static. The bands of paving above it can lift in sequence.
         public static Sculpt Arena(){
             var m=new Sculpt(); var rnd=new Seed(5643);
-            m.Turn(V.zero,C(0x576579),Rock,112,(12.7f,-4.7f),(13.62f,-.67f),(13.54f,-.42f),(0,-.42f));
+            m.Turn(V.zero,C(0x576579),Rock,112,(12.7f,-4.7f),(13.62f,-.67f),(13.60f,-.315f),(3.876f,-.315f),(3.86f,-.62f),(0,-.62f));
             for(int k=0;k<119;k++){
                 V p=Rad(k*Tau/119)*rnd.Range(13,13.95f)-Y*2.7f;
                 m.Ell(p,new V(1.42f,rnd.Range(1.1f,2.465f),1.3f),Color.Lerp(C(0x354b65),Sand,rnd.One()),Rock,6,4);
-            }
-            for(int i=0;i<32;i+=2){
-                V d=Rad(Tau*i/32),u=Sculpt.Tan(Tau*i/32);
-                Garden(m,rnd,d*12.36f+Y*.09f,Y,u,.54f,68);
             }
             return m;
         }
@@ -226,21 +229,67 @@ namespace InfiniteRice
                 public readonly int start,end;
                 public readonly V pivot,axis,outward;
                 public readonly float force,delay,rock;
-                public Tile(int first,int last,V center,Seed rnd){
+                readonly float low,high;
+                public Tile(int first,int last,V center,Seed rnd,Sculpt m){
                     start=first;end=last;pivot=center;
                     var d=outward=center.normalized;
                     axis=(V.Cross(d,Y)+d*rnd.Range(-.51f,.51f)).normalized;
                     force=rnd.Range(.23f,1.04f)*SmoothStep(0,1,InverseLerp(2.9f,5,center.magnitude));
                     delay=(center.magnitude-3)*.70f+rnd.Range(0,2.39f);
                     rock=rnd.Range(-.98f,1);
+                    low=high=0;
+                    for(int k=start;k<end;k++){
+                        if(m.v[k].y>-.314f)continue;
+                        float offset=V.Cross(axis,m.v[k]-center).y;
+                        low=Min(low,offset);high=Max(high,offset);
+                    }
+                }
+                public void Sample(float frame,out V move,out Q turn){
+                    if(pivot.sqrMagnitude<3.86f*3.86f){
+                        move=Y*Bearing(frame);turn=Q.identity;return;
+                    }
+                    bool underBowl=pivot.sqrMagnitude<6.3f*6.3f;
+                    float t=Max(0,frame-334-delay);
+                    float flight=10+7*force;
+                    float hit=Sin(PI*Clamp01(t/flight));
+                    float step=SmoothStep(0,1,t*.12f);
+                    float rebound=.16f*Sin(PI*Clamp01((t-flight)*.134f))*force;
+                    float tilt=rock*force*(15*step+31*hit)*(underBowl?.58f:1);
+                    turn=Q.AngleAxis(tilt,axis);
+                    // Place the lowest corner on the foundation after the bounce.
+                    float sine=Sin(tilt*Deg2Rad);
+                    float seat=.315f*(Cos(tilt*Deg2Rad)-1)-Min(low*sine,high*sine);
+                    move=outward*force*(.31f*step+.26f*hit)+
+                        Y*(seat+force*(hit*(underBowl?.30f:.74f)+rebound));
                 }
             }
             readonly System.Collections.Generic.List<Tile> tiles=new();
             readonly V[] initial,normals,points,directions;
+            readonly V[] anchors;
+            readonly Q[] rotations;
+            // The first two rings are the load-bearing surface under the bowl.
+            internal static float Bearing(float frame){
+                float t=Max(0,frame-334);
+                return -.17f*(1-Exp(-1.35f*t))-.05f*Exp(-.4f*t)*Sin(1.65f*t);
+            }
+            internal void Anchor(int i,out V p,out Q q){
+                // Staggered landings on the three bands inside the planted rim.
+                int k=97+i*79%128;
+                p=anchors[k];q=rotations[k];
+            }
+            // Sample the fractured slab at launch time, independent of playback direction.
+            internal V Launch(V direction,bool outer,float at,float height){
+                float a=Atan2(direction.z,direction.x)*32/Tau;
+                int sector=(32+RoundToInt(a-(outer?1.5f:1.25f)))%32;
+                Tile tile=tiles[(outer?65:33)+sector];
+                tile.Sample(at,out V move,out Q turn);
+                V center=direction*(outer?6.78f:5.81f)+Y*height;
+                return tile.pivot+move+turn*(center-tile.pivot);
+            }
             bool displaced;
             public Mesh Surface{get;}
             public Paving(){
-            var m=new Sculpt();var rnd=new Seed(7733);
+            var m=new Sculpt();var rnd=new Seed(7733);var buds=new Seed(4089);
             int j=0;float inner=0;
             foreach(float outer in new[]{1.5f,3.86f,4.18f,6.3f,7.25f,8.4f,10.1f,11.87f,13.58f}){
                 int count=j==0?1:16*(1+j/3);
@@ -252,16 +301,24 @@ namespace InfiniteRice
                     m.Wedge(Y*.006f,X,Z,Y,a,b,outer-.067f,outer-.006f,.008f,Gold,Gilt,k);
                     m.Wedge(Y*.003f,X,Z,Y,a,b,outer-.119f,outer-.092f,.005f,Blue,Glaze,k);
                     V d=Rad((a+b+PI)*.5f),u=V.Cross(d,Y);
+                    if(j==8&&i%3==0){
+                        V root=d*12.54f-u*.16f;
+                        m.Ell(root,new V(.36f,.089f,.36f),Jade,Leaf,8,4);
+                        Garden(m,buds,root+Y*.047f,Y,u,.44f,68);
+                    }
                     if(j==3){
                         V c=d*5.54f+Y*.013f;
                         float len=i%2==0?1.19f:.62f;
                         m.Quad(c+u*.183f,c+d*.56f,c-u*.183f,c-d*len,Blue,Glaze,Y);
                         m.Quad(c+u*.083f+Y*.008f,c+d*.34f+Y*.008f,c-u*.083f+Y*.008f,c-d*.61f*len+Y*.008f,Gold,Gilt,Y);
                     }
-                    tiles.Add(new Tile(start,m.Count,d*(inner+outer)*.5f,rnd));
+                    tiles.Add(new Tile(start,m.Count,d*(inner+outer)*.5f,rnd,m));
                 }
                 inner=outer+.016f;j++;
             }
+            // Identify the whole surface, including inlays, for the warning shadow.
+            for(int k=0;k<m.Count;k++)m.uv[k]=new Vector2(m.uv[k].x,-77);
+            anchors=new V[tiles.Count];rotations=new Q[tiles.Count];
             initial=m.v.ToArray();normals=m.n.ToArray();
             points=new V[m.Count];directions=new V[m.Count];
             Surface=m.Make("Inlaid limestone · 273 stones");Surface.MarkDynamic();
@@ -270,15 +327,10 @@ namespace InfiniteRice
             public void Evaluate(float frame){
                 if(frame<=334&&!displaced)return;
                 displaced=frame>334;
+                int index=0;
                 foreach(var tile in tiles){
-                    float t=Max(0,frame-334-tile.delay);
-                    float hit=Sin(PI*Clamp01(t/(10+7*tile.force)));
-                    float step=SmoothStep(0,1,t*.12f);
-                    float rebound=.21f*Sin(PI*Clamp01((t-17)*.104f))*tile.force;
-                    float split=step*tile.force;
-                    V move=tile.outward*(.31f*split+.26f*hit*tile.force)+
-                        Y*(tile.force*(hit*1.02f+rebound)+split*(.12f+.26f*tile.rock));
-                    Q turn=Q.AngleAxis(tile.rock*tile.force*(15*step+31*hit),tile.axis);
+                    tile.Sample(frame,out V move,out Q turn);
+                    anchors[index]=tile.pivot+move;rotations[index++]=turn;
                     V offset=tile.pivot+move-turn*tile.pivot;
                     for(int k=tile.start;k<tile.end;k++){
                         points[k]=turn*initial[k]+offset;

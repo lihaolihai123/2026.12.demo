@@ -1,0 +1,11 @@
+{
+    "name": "Cloude.Motion.Editor",
+    "rootNamespace": "Cloude.Motion.Editor",
+    "references": [
+        "Cloude.Motion"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "autoReferenced": false
+}

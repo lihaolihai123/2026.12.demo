@@ -1,0 +1,118 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &3649003783772681639
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 8395797312590766965}
+  m_Layer: 0
+  m_Name: TargetAnchor
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &8395797312590766965
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3649003783772681639}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 7979428466975684416}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &6800850055904948756
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 7979428466975684416}
+  - component: {fileID: 2433563386086354815}
+  - component: {fileID: 313961713082945279}
+  m_Layer: 0
+  m_Name: InfiniteRice
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &7979428466975684416
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6800850055904948756}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 8395797312590766965}
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!320 &2433563386086354815
+PlayableDirector:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6800850055904948756}
+  m_Enabled: 1
+  serializedVersion: 3
+  m_PlayableAsset: {fileID: 11400000, guid: d46126df1ac2ab445914197c3c1e948f, type: 2}
+  m_InitialState: 0
+  m_WrapMode: 0
+  m_DirectorUpdateMode: 3
+  m_InitialTime: 0
+  m_SceneBindings:
+  - key: {fileID: -1140026489785333795, guid: d46126df1ac2ab445914197c3c1e948f, type: 2}
+    value: {fileID: 313961713082945279}
+  - key: {fileID: 1637214169325611043, guid: d46126df1ac2ab445914197c3c1e948f, type: 2}
+    value: {fileID: 313961713082945279}
+  - key: {fileID: -5096998084854531702, guid: d46126df1ac2ab445914197c3c1e948f, type: 2}
+    value: {fileID: 313961713082945279}
+  - key: {fileID: 7746093258967098152, guid: d46126df1ac2ab445914197c3c1e948f, type: 2}
+    value: {fileID: 313961713082945279}
+  - key: {fileID: 5614811357320494826, guid: d46126df1ac2ab445914197c3c1e948f, type: 2}
+    value: {fileID: 313961713082945279}
+  - key: {fileID: 1705577923850276767, guid: d46126df1ac2ab445914197c3c1e948f, type: 2}
+    value: {fileID: 313961713082945279}
+  m_ExposedReferences:
+    m_References: []
+--- !u!114 &313961713082945279
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6800850055904948756}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c3192fd8541e4b345be17934d0e1407a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::InfiniteRice.RiceFinisher
+  bigFish: {fileID: 2666819462043913154, guid: e210fb431a99ff54a9c271e07c4edae7, type: 3}
+  curves: {fileID: 4900000, guid: c14b254af81d97b4396ba5f05a45a17a, type: 3}
+  ceramic: {fileID: 4800000, guid: d91695ccd3a0a5443a2789a6ed0c7660, type: 3}
+  atmosphere: {fileID: 4800000, guid: c4d56896fe82bdb4aa9bd6bfb507553f, type: 3}
+  mist: {fileID: 4800000, guid: 26d90ae746e23664496d86f3867186cd, type: 3}
+  noise: {fileID: 2800000, guid: 2d62264688b53b747970d6842091d9b2, type: 2}
+  targetAnchor: {fileID: 8395797312590766965}
+  playOnStart: 1
+  repeat: 0
+  speed: 1

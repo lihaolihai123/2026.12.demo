@@ -1,0 +1,77 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: Hedge
+  m_Shader: {fileID: 4800000, guid: af36b3ef56492af47b1fe800991864ed, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: 2000
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _Basin:
+        m_Texture: {fileID: 2800000, guid: 23f2819e818fb7e4db6978218050c3ee, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _Chart:
+        m_Texture: {fileID: 2800000, guid: 4ae8a65c96f80284283c9de9fa1001b7, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _Cuts:
+        m_Texture: {fileID: 2800000, guid: 8b508e1f235a8f84aa01b93de8a89fba, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _East:
+        m_Texture: {fileID: 2800000, guid: 254582d5221619f408b0664ce5bd7851, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _Pigment:
+        m_Texture: {fileID: 2800000, guid: fca4fa4dff179f8409cb1f8a99cc38f7, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _Plants:
+        m_Texture: {fileID: 2800000, guid: 500ab5f3948a7b345be1a261c1b7179f, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _Weather:
+        m_Texture: {fileID: 2800000, guid: 25e9676996738f644a3038d2b83702e9, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _West:
+        m_Texture: {fileID: 2800000, guid: b819bbaef7524164e9063a027e18ad76, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Ints: []
+    m_Floats:
+    - _Cavity: 0.84
+    - _Dst: 0
+    - _Flow: 1
+    - _Glow: 1
+    - _Patina: 1
+    - _Reflection: 1
+    - _Seconds: 0
+    - _Src: 1
+    - _Type: 26
+    - _Wear: 1
+    - _Winter: 0
+    - _ZWrite: 1
+    m_Colors:
+    - _Contact: {r: 0, g: 8, b: 0, a: 8}
+    - _WakeA: {r: 0, g: 2, b: 0, a: 0}
+    - _WakeB: {r: 0, g: 2, b: 0, a: 0}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1

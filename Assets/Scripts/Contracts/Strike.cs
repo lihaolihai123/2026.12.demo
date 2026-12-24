@@ -30,7 +30,23 @@ namespace Cd.Combat
             _ => First
         };
 
-        // Shared by local rendering and the authoritative 60 Hz online clock.
+        // Freeze only the local battle clock. Inputs and the HUD keep updating.
+        public int LocalHitStop(CombatEventKind kind, int hits)
+        {
+            if (kind == CombatEventKind.Blocked) return 2;
+            if (kind == CombatEventKind.Parried || kind == CombatEventKind.GuardBroken) return 5;
+            if (hits >= 4) return 6;
+            return Id switch
+            {
+                MoveId.Normal or MoveId.ShinTap => 2,
+                MoveId.Heavy or MoveId.Hammer or MoveId.Sweep => 5,
+                MoveId.AirKick or MoveId.Roundhouse or MoveId.Ultimate => 6,
+                MoveId.BodyRush or MoveId.Lunge or MoveId.Elbow => 4,
+                _ => 3
+            };
+        }
+
+        // Online prediction and authority must use identical timings.
         public int HitStopTicks(CombatEventKind kind) =>
             kind == CombatEventKind.Parried ? 5 : HitStopTicks(kind == CombatEventKind.Blocked);
 

@@ -104,12 +104,20 @@ namespace Cd.Combat
                 if (next != Attack && next != Jump) flight = 0;
                 if (next != Attack) counterStep = false;
                 jumpBuffer = 0;
+                airOpener = MoveId.None;
+                airKickQueued = false;
             }
             if (next != Attack)
             {
                 if (!chase) combo = default;
                 pending = default;
             }
+            if (ruleset.LocalSkills && next is HitStun or Dead or Parry)
+            {
+                queuedJump = 0;
+                dashAttack = MoveId.None;
+            }
+            reaction = HitReaction.None;
             state = next;
             frame = 1;
             direction = 0;
@@ -118,6 +126,8 @@ namespace Cd.Combat
         void AttackWith(MoveId move, bool followUp)
         {
             if (!followUp) combo = default;
+            stepIn = ruleset.LocalSkills && !followUp && state == Move && direction == facing &&
+                walkDirection == facing && move is MoveId.Normal or MoveId.Kick;
             linked = followUp;
             counterStep = false;
             if (move == MoveId.Ultimate) token -= ruleset.PulseCost;
@@ -125,6 +135,8 @@ namespace Cd.Combat
             if (local)
             {
                 timing = LocalAttackTiming.For(move);
+                if (ruleset.LocalSkills && followUp && move == MoveId.Normal && combo.Hits >= 2)
+                    timing = timing.PunchLink(combo.Hits);
                 if (Bursting) timing = timing.Accelerated();
                 recoveryTicks = timing.MissRecovery;
             }
@@ -154,6 +166,9 @@ namespace Cd.Combat
         public void ClearBufferedAttacks()
         {
             if (local) pending = default;
+            if (ruleset.LocalSkills) ClearFootwork();
+            airOpener = MoveId.None;
+            airKickQueued = false;
             jumpBuffer = tapWindow = tapDirection = counterBuffer = 0;
         }
 
@@ -167,7 +182,7 @@ namespace Cd.Combat
             else if (combo.Window(frame - 1) > 0)
             {
                 pending.Push(move, ComboChain.BufferFrames + 2);
-                var next = combo.Request(pending.Take(), frame, token, ruleset.PulseCost);
+                var next = combo.Request(pending.Take(), frame, token, ruleset.PulseCost, ruleset.LocalSkills);
                 if (next != MoveId.None) AttackWith(next, true);
             }
             else
@@ -201,6 +216,14 @@ namespace Cd.Combat
                 burstCooldown = MatchRules.BurstCooldown;
             }
             frame++;
+            if (rules.LocalSkills && AdvanceKnockdown())
+            {
+                // Keep the defense regeneration clock, but never queue buttons on the floor.
+                if (recovery > 0) recovery--;
+                else defense = Math.Min(rules.InitialDefense, defense + .35);
+                return;
+            }
+            if (rules.LocalSkills) TrackFootwork(ref input);
             if (local)
             {
                 pending.Advance();
@@ -212,6 +235,11 @@ namespace Cd.Combat
 
             if (state == HitStun && frame <= Math.Max(stun, holdUntil))
             {
+                if (ruleset.LocalSkills)
+                {
+                    AdvanceRecoil();
+                    return;
+                }
                 if (frame <= stun) X += recoil;
                 double t = Math.Min(1, (frame - 1.0) / (stun - 1));
                 Y = hitY * (1 - t*t) + 4 * lift * t * (1-t);
@@ -286,7 +314,8 @@ namespace Cd.Combat
                 return;
             }
             if (state != Move && state != Idle) Enter(Idle);
-            X += input.Horizontal * rules.MoveSpeed * (Bursting ? 1.2 : 1) * MatchRules.StepSeconds;
+            double stride = rules.LocalSkills && input.Horizontal == facing ? 1.2 : 1;
+            X += input.Horizontal * rules.MoveSpeed * stride * (Bursting ? 1.2 : 1) * MatchRules.StepSeconds;
         }
 
         void AirMove(InputFrame input, MatchRules rules)
@@ -299,7 +328,7 @@ namespace Cd.Combat
         public void Orient(int sign, double oldX)
         {
             // Choose the new attack's facing after resolving positions, then lock it.
-            if ((state == Attack && frame > 1) || state is HitStun or Dash or Backstep || (state == Jump && Y > 0)) return;
+            if ((state == Attack && frame > 1) || state is HitStun or Dash or Backstep or KnockedDown or GettingUp || (state == Jump && Y > 0)) return;
             facing = sign;
             if (state != Idle && state != Move) return;
             int d = Math.Abs(X - oldX) < 1e-9 ? 0 : Math.Sign(X - oldX);
@@ -310,6 +339,7 @@ namespace Cd.Combat
 
         public Strike? Contact(Fighter other)
         {
+            if (other.ProtectedFromHits) return null;
             if (spent || state != Attack || AttackFrame < strike.First || AttackFrame > strike.Last) return null;
             double dx = (other.X - X) * facing;
             double height = other.state == Crouch ? 1.13 : 1.57;
@@ -327,6 +357,11 @@ namespace Cd.Combat
         public ComboChain Confirm(Strike move, CombatEventKind kind, int damageUnits)
         {
             if (kind == CombatEventKind.Parried) Rebound();
+            if (ruleset.LocalSkills && kind == CombatEventKind.Hit && flight > 0)
+            {
+                if (move.Id == MoveId.AirKick) FinishAirAttack(14);
+                else if (move.Id == MoveId.AirPunch && chaseArc) FinishAirAttack(23);
+            }
             if (!ruleset.LocalSkills && move.Id != MoveId.Ultimate && kind != CombatEventKind.Parried) token = Math.Min(100, token + 13);
             if (kind != CombatEventKind.Hit) { combo = default; pending = default; return default; }
             if (ruleset.LocalSkills && damageUnits > 0)
@@ -342,7 +377,7 @@ namespace Cd.Combat
                 token = Math.Min(MatchRules.MaxEnergy, token + gain * (Bursting ? 1.5 : 1));
             }
             combo.Confirm(move.Id, frame, damageUnits);
-            if (local && combo.Window(frame) == 0) pending = default;
+            if (local && combo.Window(frame, ruleset.LocalSkills) == 0) pending = default;
             var result = combo;
             // A simultaneous trade still scores, but cannot open a cancel from hit stun.
             if (state != Attack) combo = default;
@@ -379,9 +414,12 @@ namespace Cd.Combat
                 lift = !block && incoming.Id == MoveId.Heavy && Y < .1 ? .64 : 0;
                 if (!block && incoming.Id == MoveId.AirPunch && Y > .05) lift = .32;
                 hitY = Y;
+                if (ruleset.LocalSkills && !block) SetReaction(incoming.Id, percent);
                 double push = incoming.Push;
                 if (!block && percent < 100 && (incoming.Id == MoveId.Roundhouse || incoming.Id == MoveId.Ultimate))
                     push += .22;
+                if (ruleset.LocalSkills && incoming.Id == MoveId.Normal && percent == 55)
+                    push = .38;
                 recoil = sign * push / (stun - 1);
             }
             return !block ? CombatEventKind.Hit :
@@ -391,10 +429,10 @@ namespace Cd.Combat
         public int Strength => Bursting ? (level != 0 ? 150 : 125) : (level != 0 ? 120 : 100);
         public FighterSnapshot Snapshot() => new FighterSnapshot(X, Y, facing, state, Hp, defense,
             token, state == Attack ? strike.Id : MoveId.None, state == Attack ? AttackFrame : frame,
-            level, charge / 60.0, direction: direction, comboHits: combo.Hits, cancelFrames: combo.Window(frame),
+            level, charge / 60.0, direction: direction, comboHits: combo.Hits, cancelFrames: combo.Window(frame, ruleset.LocalSkills),
             attackIndex: state == Attack && linked ? Math.Max(1, combo.Hits - (spent ? 1 : 0)) : 0,
             stunTicks: state == HitStun ? stun : 0,
             guardImpactFrame: state == Guard && recovery > 0 && frame >= 101 - recovery ? 101 - recovery : 0,
-            burstTicks: burstTicks, burstCooldownTicks: burstCooldown);
+            burstTicks: burstTicks, burstCooldownTicks: burstCooldown, reaction: reaction);
     }
 }

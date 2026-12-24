@@ -6,6 +6,7 @@ namespace Cd.Combat
     {
         InputFrame held, first, second;
         int count;
+        bool jumpLeft, jumpRight;
 
         internal int PackedQueue => (held.JumpPressed ? 1 : 0) |
             (count > 0 ? DuelAttackStream.Mask(first) << 1 : 0) |
@@ -24,6 +25,29 @@ namespace Cd.Combat
         public void Sample(InputFrame keys) => Sample(keys, false, false);
 
         public void SampleLocal(InputFrame keys, bool parrying) => Sample(keys, true, parrying);
+
+        // A local jump commits to its takeoff direction. A render with no battle
+        // tick must not turn a short diagonal tap into a stationary jump.
+        public void SampleOffline(InputFrame keys, bool parrying)
+        {
+            if (keys.JumpPressed)
+            {
+                jumpLeft = keys.Left;
+                jumpRight = keys.Right;
+            }
+            SampleLocal(keys, parrying);
+        }
+
+        public InputFrame TakeOffline()
+        {
+            var input = TakeLocal();
+            if (input.JumpPressed)
+            {
+                input.Left = jumpLeft;
+                input.Right = jumpRight;
+            }
+            return input;
+        }
 
         void Sample(InputFrame keys, bool local, bool parrying)
         {

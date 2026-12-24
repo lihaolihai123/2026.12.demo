@@ -67,6 +67,7 @@ namespace Cd.Combat.Tests
             {
                 game.StartLocalMatch(true,false);
                 Wait(21,D,A);
+                game.Tick(default); // release before a deliberate forward + punch chord
                 game.Tick(p2 ? default : keys,p2 ? keys : default);
                 Assert.AreEqual(expected,(p2 ? Them : Me).Move);
                 int count=hits.Count;
@@ -185,12 +186,17 @@ namespace Cd.Combat.Tests
         }
 
         [Test]
-        public void LateLandingKickAfterRecoveryStartsNewCombo()
+        public void LateKickCannotHitDuringWakeupButANewStringCanStartAfterward()
         {
             Wait(21,D,A);game.Tick(U);Wait(9);game.Tick(W);
             Wait(36);
-            Assert.AreEqual(Idle,Them.State);
+            Assert.AreEqual(GettingUp,Them.State);
             game.Tick(K);Wait(9);
+            Assert.AreEqual(1,hits.Count);
+            Wait(12);
+            Assert.AreEqual(Idle,Them.State);
+            Wait(12,D,A);
+            game.Tick(J);Wait(5);
             Assert.AreEqual(2,hits.Count);
             Assert.AreEqual(1,hits[1].ComboHits);
         }

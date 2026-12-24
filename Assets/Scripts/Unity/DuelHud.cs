@@ -19,7 +19,7 @@ namespace Cd.Duel
             public RectTransform[] sparks;
             public Color accent;
 
-            internal float contactTime, streakTime;
+            internal float contactTime, streakTime, impactScale = 1f;
             internal int count;
             internal Vector3 contact;
             internal CombatEventKind kind;
@@ -128,11 +128,19 @@ namespace Cd.Duel
             victory.SetActive(false);
         }
 
+        internal void AlignImpact(bool firstTarget, Vector3 point, int strength)
+        {
+            Side target = firstTarget ? left : right;
+            target.contact = point;
+            target.impactScale = Mathf.Lerp(.72f, 1.24f, Mathf.InverseLerp(2, 6, strength));
+        }
+
         public void Impact(Vector3 point, CombatEvent e)
         {
             bool p1 = e.Target == FighterId.Player;
             Side target = p1 ? left : right, attacker = p1 ? right : left;
             target.contactTime = 1.1f;
+            target.impactScale = 1f;
             target.kind = e.Kind;
             target.contact = point;
             target.parry.text = e.Kind == CombatEventKind.Hit ? "" :
@@ -192,7 +200,9 @@ namespace Cd.Duel
                 float length = 1.56f * canvasRect.rect.height / (2*camera.orthographicSize);
                 p.localScale = new Vector3(f.Facing * Mathf.InverseLerp(12,18,f.ActionFrame) * length/500, 1, 1);
             }
-            float t = Mathf.Clamp01((1.1f - side.contactTime) / .34f);
+            float life = side.meter == null || side.kind != CombatEventKind.Hit ? .34f :
+                .21f * side.impactScale;
+            float t = Mathf.Clamp01((1.1f - side.contactTime) / life);
             side.burst.alpha = 1 - t;
             if (t >= 1) return;
             ((RectTransform)side.burst.transform).anchoredPosition = Project(camera, side.contact);
@@ -203,8 +213,8 @@ namespace Cd.Duel
             for (int i = 0; i < side.sparks.Length; i++)
             {
                 var ray = side.sparks[i];
-                ray.anchoredPosition = ray.localRotation * Vector3.right * (t * 115);
-                ray.localScale = new Vector3(1-t,1,1);
+                ray.anchoredPosition = ray.localRotation * Vector3.right * (t * 115 * side.impactScale);
+                ray.localScale = new Vector3((1-t)*side.impactScale,side.impactScale,1);
                 if (i%3 != 0) ray.GetComponent<Image>().color = color;
             }
         }

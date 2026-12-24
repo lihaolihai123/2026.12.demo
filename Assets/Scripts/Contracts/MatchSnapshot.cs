@@ -1,7 +1,8 @@
 namespace Cd.Combat
 {
     public enum MatchPhase { NotStarted, Playing, Paused, RoundEnded, MatchEnded }
-    public enum FighterStateType { Idle, Move, Crouch, Jump, Guard, Attack, HitStun, Breakthrough, Dead, Dash, Backstep, Parry }
+    public enum FighterStateType { Idle, Move, Crouch, Jump, Guard, Attack, HitStun, Breakthrough, Dead, Dash, Backstep, Parry, KnockedDown, GettingUp }
+    public enum HitReaction { None, High, Body, Low, Launch, Air, Knockdown, Slam }
     public enum MoveId
     {
         None, Normal, SkillA, SkillB, SkillC, SkillD, Ultimate, Heavy, Kick, Roundhouse, Finisher,
@@ -19,6 +20,7 @@ namespace Cd.Combat
         public readonly int ActionFrame, Level;
         public readonly int ComboHits, CancelFrames;
         // Pose timing derived from existing simulation state. Never sent as extra input.
+        public readonly HitReaction Reaction;
         public readonly int AttackIndex, StunTicks, GuardImpactFrame;
         public readonly int BurstTicks, BurstCooldownTicks;
         public readonly double BreakthroughSeconds, SkillDCooldownSeconds, UltimateCooldownSeconds;
@@ -26,7 +28,7 @@ namespace Cd.Combat
         public FighterSnapshot WithPosition(double x, double y) =>
             new FighterSnapshot(x, y, Facing, State, Hp, Defense, Token, Move, ActionFrame,
                 Level, BreakthroughSeconds, SkillDCooldownSeconds, UltimateCooldownSeconds,
-                Direction, ComboHits, CancelFrames, AttackIndex, StunTicks, GuardImpactFrame, BurstTicks, BurstCooldownTicks);
+                Direction, ComboHits, CancelFrames, AttackIndex, StunTicks, GuardImpactFrame, BurstTicks, BurstCooldownTicks, Reaction);
 
         public FighterSnapshot(double x, double y, int facing, FighterStateType state,
             double hp, double defense, double token, MoveId move = MoveId.None,
@@ -34,8 +36,9 @@ namespace Cd.Combat
             double skillDCooldownSeconds = 0, double ultimateCooldownSeconds = 0, int direction = 0,
             int comboHits = 0, int cancelFrames = 0,
             int attackIndex = 0, int stunTicks = 0, int guardImpactFrame = 0,
-            int burstTicks = 0, int burstCooldownTicks = 0)
+            int burstTicks = 0, int burstCooldownTicks = 0, HitReaction reaction = HitReaction.None)
         {
+            Reaction = reaction;
             X = x;
             Y = y;
             Facing = facing; Direction = direction;

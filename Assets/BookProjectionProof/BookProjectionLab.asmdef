@@ -1,1 +1,1 @@
-{"name":"BookProjectionLab","references":["BigFish.Motion","MotionKinematics"],"autoReferenced":false}
+{"name":"BookProjectionLab","references":["BigFish.Motion","MotionKinematics","Unity.InputSystem"],"autoReferenced":false}

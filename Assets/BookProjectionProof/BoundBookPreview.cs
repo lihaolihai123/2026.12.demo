@@ -14,15 +14,22 @@ namespace BookProjectionLab {
         public AudioClip effect;
         AudioSource foley;
         public RenderTexture Output {get; private set;}
+        public RenderTexture CapturedView=>drawing?.View;
+        public RenderTexture InkView=>drawing?.Ink;
+        public bool Muted {
+            get=>foley&&foley.mute;
+            set{if(foley)foley.mute=value;}
+        }
         public int SourceFrame=>take?.Frame??0;
         public bool Playing {get;private set;}
+        public bool loop;
         V2Take take;
         FoldedStage stage;
         BookProjection drawing,wide;
         double startTime;
         int warmup;
         bool overlay;
-        public void Begin(Camera battle,Vector3 foot,Transform root=null,int width=1280,bool showOverlay=true){
+        public void Begin(Camera battle,Vector3 foot,Transform root=null,int width=1280,bool showOverlay=true,bool autoPlay=true){
             StopShow();
             try{
                 take=new V2Take(character,textures,targetActor,costume);
@@ -39,13 +46,16 @@ namespace BookProjectionLab {
                 Output.Create();overlay=showOverlay;
                 if(effect&&!foley){foley=gameObject.AddComponent<AudioSource>();foley.playOnAwake=false;foley.loop=false;}
                 if(foley)foley.clip=effect;
-                Replay();
+                if(autoPlay)Replay();else Seek(V2Take.First);
             }catch{StopShow();throw;}
+        }
+        public void Pause(){
+            Playing=false;
+            if(foley)foley.Stop();
         }
         public void Seek(int frame){
             if(take==null)return;
-            Playing=false;
-            if(foley)foley.Stop();
+            Pause();
             take.Draw(frame,stage,drawing.Ink,Output);
         }
         public void Replay(){
@@ -69,8 +79,10 @@ namespace BookProjectionLab {
                 return;
             }
             if(!Playing)return;
-            int f=V2Take.SourceAt((int)((Time.realtimeSinceStartupAsDouble-startTime)*V2Take.Rate));
-            if(f>=V2Take.Last){Seek(V2Take.Last);return;}
+            int index=(int)((Time.realtimeSinceStartupAsDouble-startTime)*V2Take.Rate);
+            if(loop&&index>=V2Take.FrameCount){Replay();return;}
+            int f=V2Take.SourceAt(index);
+            if(!loop&&f>=V2Take.Last){Seek(V2Take.Last);return;}
             if(f!=SourceFrame)take.Draw(f,stage,drawing.Ink,Output);
         }
         void OnGUI(){
@@ -82,7 +94,7 @@ namespace BookProjectionLab {
                 float y=Screen.height-38;
                 GUI.Box(new Rect(0,y-5,Screen.width,44),"");
                 if(GUI.Button(new Rect(8,y,72,28),Playing?"暂停":"播放")){
-                    if(Playing){Playing=false;if(foley)foley.Stop();}else if(SourceFrame==V2Take.Last)Replay();else Resume();
+                    if(Playing)Pause();else if(SourceFrame==V2Take.Last)Replay();else Resume();
                 }
                 if(GUI.Button(new Rect(84,y,60,28),"重播"))Replay();
                 GUI.Label(new Rect(155,y+3,64,28),"F"+SourceFrame);
@@ -125,6 +137,10 @@ namespace BookProjectionLab {
         public static BoundBookPreview Create(){
             var o=FindFirstObjectByType<BoundBookPreview>();
             if(!o)o=new GameObject("V2 · 立体折页预览").AddComponent<BoundBookPreview>();
+            if(o.TryGetComponent<BookProjectionTest>(out var test)){
+                test.Replay();
+                return o;
+            }
             o.StopShow();
             Shader Load(string name)=>AssetDatabase.LoadAssetAtPath<Shader>("Assets/BookProjectionProof/"+name+".shader");
             o.character=Load("BoundPortrait");o.geometry=Load("GeometricStage");o.book=Load("FolioBase");o.ink=Load("BookPage");

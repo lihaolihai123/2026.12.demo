@@ -143,16 +143,22 @@ namespace InfiniteRice
                 V h=rig.Tip;
                 float b=Pulse(f,262,1.9f);
                 Star(h,.031f,b*.56f,white);
-                float cmd=S(276,285,f);
-                Dot(h,.086f,surf,cmd*.27f);Star(h,.036f,cmd*.54f,crest);
-                for(int j=0;j<2;j++){
-                    float t=E((f-280-j*2)/10);
-                    Halo(h-X*.042f-Y*.025f,t*Lerp(.18f,.3f,S(283,286,f)),.004f,crest,Sin(PI*t)*.46f,.48f,.7f*j);
+                // Face-on point. Keep the light just outside the fingertip and
+                // open the existing ripples across the screen below the eyes.
+                float cmd=S(280.9f,282.65f,f);
+                V light=h-forward*.013f;
+                Dot(light,.051f,surf,cmd*.64f);
+                Star(light,.025f,cmd*.89f,crest);
+                Dot(light,.013f,white,cmd*.93f);
+                for(int j=0;j<3;j++){
+                    float t=E((f-281.1f-j*.85f)/7.7f);
+                    float radius=.008f+.193f*(1-(1-t)*(1-t));
+                    Halo(light,radius,.006f-.001f*j,j==1?surf:crest,Sin(PI*t)*.53f,.24f,1.49f+j*.076f,.009f,5);
                 }
                 for(int i=0;i<56;i++){
                     V r=random[i];float u=R(r.z+f*.038f);
-                    V pt=h+Rad(i*2.4f+u*2)*(Lerp(.08f,.15f,S(283,286,f))*u)+Y*(u*(r.x-.64f)*.38f);
-                    Dot(pt,.0036f,crest,cmd*Sin(PI*u),1);
+                    V pt=light+Rad(i*2.4f+u*2)*(.125f*u)+Y*(u*(r.x-.57f)*.148f);
+                    Dot(pt,.0026f,crest,cmd*Sin(PI*u),1);
                 }
             }
         }

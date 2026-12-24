@@ -9,37 +9,55 @@ namespace InfiniteRice
 {
     public sealed partial class RiceFinisher
     {
-        void SeatCamera(float f,ref Shot lens){
-            lens.eye=Q.AngleAxis(14,Y)*(lens.eye+new V(.13f,.085f,.02f));
-            lens.aim=(new V(.116f,.945f,.02f)-lens.eye).normalized;
-            lens.mm*=.82f;
+        // Authored as a continuous dolly after the cut to the front at 1.8 s.
+        // Source frame, composition centre XYZ, vertical span in metres, radius,
+        // azimuth, depression and roll. A changing focal length keeps the prop in frame.
+        static readonly float[,] Table={
+            {34, .037f,1.395f,0,   .706f,1.47f, 0,  8, 0},
+            {43, .009f,1.34f,0,   .77f, 1.53f, 0,  7, 0},
+            {52,-.013f,1.293f,0,   .868f,1.65f, 1,  5, 0},
+            {62, .035f,1.273f,0,   .912f,1.71f, 4,  4, 0},
+            {70, .103f,1.245f,0,   .992f,1.84f, 8,  2, 1},
+            {77, .137f,1.25f,0,  1.09f, 2.04f,13, .5f,1},
+            {81, .154f,1.268f,.04f,1.29f,2.23f,15, 1, 1},
+            {87, .166f,1.26f,.07f,1.605f,2.55f,23, 2, 0},
+            {96, .191f,1.056f,.12f,2.08f,2.89f,32, 0, 0},
+            {104,.223f,.973f, .14f,2.11f,3.02f,36,-3,-1},
+            {111,.245f,.969f, .15f,2.07f,3.07f,36,-7,-2},
+            {120,.253f,1.123f,.16f,2.26f,3.21f,34,-15,-2.5f},
+            {123,.249f,1.364f,.18f,2.45f,3.30f,33,-19,-2},
+            {126,.24f, 1.617f,.21f,2.62f,3.42f,32,-23,-1},
+            {131,.206f,1.825f,.24f,2.83f,3.51f,31,-26,0}
+        };
+        static void View(ref Shot lens,V center,float span,float distance,float azimuth,float pitch,float roll=0){
+            var q=Q.Euler(pitch,-azimuth,roll);
+            lens.aim=q*V.forward;
+            lens.up=q*Y;
+            lens.eye=center-distance*lens.aim;
+            lens.mm=20.25f*distance/span;
         }
         void ActionCamera(float f,ref Shot lens){
-            lens.eye.y+=.0306f;
             if(f<34){
-                lens.mm*=.925f-.065f*S(15,33,f);
-                lens.aim=(lens.aim+.008f*Y).normalized;
+                float u=S(1,32,f);
+                View(ref lens,new V(.07f+.022f*u,1.412f+.01f*u,-.052f),
+                    .65f-.068f*u,1.355f-.129f*u,-8-4*u,8-1.8f*u,-4.7f+3*u);
+                return;
             }
-            if(f>=34&&f<52){
-                lens.mm*=.81f;
-                lens.aim=(lens.aim+Y*(.008f-.025f*S(35,50,f))).normalized;
-            }
-            if(f<70)return;
-            float n=f*2-1;
-            float turn=37f*(1-S(156,196,n));
-            Q orbit=Q.AngleAxis(turn,Y);
-            lens.eye=orbit*lens.eye;
-            lens.aim=orbit*lens.aim;
-            lens.up=orbit*lens.up;
-            lens.mm*=1-.044f*Pulse(n,167,14);
-            if(n>=232){
-                float w=S(232,244,n);
-                float track=S(243,260,n);
-                var follow=rig.Read(f).bowl+Y*.0306f;
-                var lockOn=V.Lerp(new V(-.035f,1.148f,.52f),follow-Y*.21f,track);
-                lens.aim=V.Slerp(lens.aim,(lockOn-lens.eye).normalized,w);
-                lens.mm*=1-.23f*Pulse(n,249,5.5f)-.075f*Pulse(n,239,5);
-            }
+            float Key(int i)=>Curve(Table,f,i);
+            View(ref lens,new V(Key(1),Key(2),Key(3)),Key(4),Key(5),Key(6),Key(7),Key(8));
+        }
+        void SeatCamera(float f,ref Shot lens){
+            float t=InverseLerp(245,255,f);
+            View(ref lens,new V(.055f,.998f+.076f*t,.048f),1.94f-.408f*t,
+                3.27f-.564f*t,40-9*t,-8+2*t);
+        }
+        void FaceCamera(float f,ref Shot lens){
+            float open=S(274,278.6f,f);
+            float press=S(279,283,f);
+            V head=rig.Point("頭");
+            var focus=new V(head.x*.72f,1.502f+.43f*(head.y-1.47f)-.031f*open,.015f);
+            View(ref lens,focus,.341f-.017f*S(255,266,f)+.146f*open-.009f*press,
+                1.055f-.063f*S(255,265,f)+.185f*open,0,1.6f-1.4f*open);
         }
     }
 

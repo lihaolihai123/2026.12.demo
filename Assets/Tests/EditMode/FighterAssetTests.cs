@@ -54,6 +54,8 @@ namespace Cd.Combat.Tests
         [TestCase("RomanColosseum")]
         [TestCase("AutumnCableway")]
         [TestCase("AutumnGorge")]
+        [TestCase("PeachWeir")]
+        [TestCase("GlacierWatch")]
         public void ArenaUsesBothMotionRigs(string name)
         {
             var scene = EditorSceneManager.OpenPreviewScene($"Assets/Scenes/{name}.unity");

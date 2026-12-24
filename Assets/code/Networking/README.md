@@ -22,7 +22,7 @@
 
 ## 战斗同步
 
-启动器传入 `-duelOnline` 和 `-networkRoom`，房主使用 `-networkHost`，中国区由游戏固定，启动参数不能覆盖。好友房与广场使用 `Duel-Rollback-3`，包含渲染版秋日峡谷。排位使用独立的 `Duel-CN-Ranked-S1` 匹配池，双方必须使用相同版本。榜单由 `Duel-CN-Board-S1` 隐藏房间和本机缓存合并，详见[排位说明](../../../Docs/Adventure.md#真人排位与排行榜)。双方各自采集本机按键，由 `FusionFightingInputBridge` 提交输入。房主在 `Resources/DuelMovement` 对局对象中按 PlayerRef 读取双方输入，使用 `MatchController` 每秒推进 60 次。网络缺帧最多沿用 3 Tick 持续输入。每个输入包使用 DuelRound 区分小局。AttackHistory 记录按键序号和最近两次攻击，在之后最多 3 个 Tick 内携带，房主按顺序接收并去重。
+启动器传入 `-duelOnline` 和 `-networkRoom`，房主使用 `-networkHost`，中国区由游戏固定，启动参数不能覆盖。好友房与广场使用 `Duel-Rollback-4`，包含渲染版秋日峡谷。排位使用独立的 `Duel-CN-Ranked-S1-v2` 匹配池，双方必须使用相同版本。榜单由 `Duel-CN-Board-S1` 隐藏房间和本机缓存合并，详见[排位说明](../../../Docs/Adventure.md#真人排位与排行榜)。双方各自采集本机按键，由 `FusionFightingInputBridge` 提交输入。房主在 `Resources/DuelMovement` 对局对象中按 PlayerRef 读取双方输入，使用 `MatchController` 每秒推进 60 次。网络缺帧最多沿用 3 Tick 持续输入。每个输入包使用 DuelRound 区分小局。AttackHistory 记录按键序号和最近两次操作（含跳跃及拳脚按下时的方向），在之后最多 3 个 Tick 内携带，房主按顺序接收并去重。
 
 房主用 `CombatFrame` 发布已确认状态和客机输入序号。内含 96 个 32 位字的回滚数据，保存双方完整战斗状态、输入接收队列和命中停顿。每个角色的逻辑动作帧与显示动画帧分开，保证连招、硬直、浮空及冷却能从任意确认帧继续。命中停顿期间照常采集输入，恢复后依序处理。
 

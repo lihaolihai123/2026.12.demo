@@ -28,7 +28,7 @@ namespace ArenaDemo.Networking
         internal MatchSnapshot Predict(in RollbackFrame state, int ack, bool blocked)
         {
             var copy = duelKeys;
-            var pending = copy.Take();
+            var pending = copy.TakeLocal();
             pending.ClearAttackBuffer = clearAttacks;
             var stream = attacks;
             return Rollback.Reconcile(state, ack, pending, stream.Write(pending), blocked);
@@ -45,7 +45,8 @@ namespace ArenaDemo.Networking
 
         internal void SampleDuel(InputFrame keys, bool rematch)
         {
-            duelKeys.Sample(keys);
+            // The authoritative state decides whether an attack held with guard is a parry counter.
+            duelKeys.SampleLocal(keys, true);
             SetMove(new Vector2(keys.Horizontal, 0));
             SetButton(FightButton.Crouch, keys.Crouch);
             SetButton(FightButton.Guard, keys.Guard);
@@ -115,15 +116,17 @@ namespace ArenaDemo.Networking
             if (inputRunner != runner)
                 return;
 
-            var keys = duelKeys.Take();
+            var keys = duelKeys.TakeLocal();
             keys.ClearAttackBuffer = clearAttacks;
             clearAttacks = false;
             if (keys.JumpPressed) pressedSinceLastInput.Set(FightButton.Jump, true);
             int history = duelRound != 0 ? attacks.Write(keys) : 0;
+            var sampledButtons = buttons;
+            if (duelRound != 0) sampledButtons.Set(FightButton.Crouch, keys.Crouch);
             input.Set(new FightingInputFrame
             {
-                Move = move,
-                Buttons = buttons,
+                Move = duelRound == 0 ? move : new Vector2(keys.Horizontal, 0),
+                Buttons = sampledButtons,
                 Pressed = pressedSinceLastInput,
                 DuelRound = duelRound,
                 InputSequence = duelRound != 0 && !runner.IsServer ? Rollback.Record(keys, history) : 0,

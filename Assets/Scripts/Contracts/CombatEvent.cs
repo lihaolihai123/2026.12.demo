@@ -4,7 +4,7 @@ namespace Cd.Combat
     public enum CombatEventKind
     {
         RoundStarted, RoundEnded, Hit, Blocked, GuardBroken,
-        BreakthroughCompleted, BreakthroughInterrupted, MatchEnded
+        BreakthroughCompleted, BreakthroughInterrupted, MatchEnded, Parried
     }
 
     /// <summary>一次性通知。Frame 为整场逻辑帧号，回调时可读取本步最新快照。</summary>

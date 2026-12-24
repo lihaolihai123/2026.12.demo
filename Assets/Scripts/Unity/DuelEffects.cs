@@ -37,7 +37,8 @@ namespace Cd.Duel
         }
 
         static bool Heavy(MoveId move) =>
-            move == MoveId.Heavy || move == MoveId.Roundhouse || move == MoveId.Ultimate || move == MoveId.Finisher;
+            move is MoveId.Heavy or MoveId.Roundhouse or MoveId.Ultimate or MoveId.Finisher
+                or MoveId.BodyRush or MoveId.Hammer or MoveId.Lunge or MoveId.AirKick;
 
         public void Observe(MatchSnapshot state)
         {
@@ -64,8 +65,8 @@ namespace Cd.Duel
         public void Contact(CombatEvent e)
         {
             if (!bank) return;
-            bool blocked = e.Kind == CombatEventKind.Blocked || e.Kind == CombatEventKind.GuardBroken;
-            bool kick = e.Move == MoveId.Kick || e.Move == MoveId.Roundhouse;
+            bool blocked = e.Kind is CombatEventKind.Blocked or CombatEventKind.GuardBroken or CombatEventKind.Parried;
+            bool kick = e.Move is MoveId.Kick or MoveId.Roundhouse or MoveId.ShinTap or MoveId.Sweep or MoveId.AirKick;
             bool strong = !blocked && Heavy(e.Move);
             var clip = blocked ? bank.guard : kick ? bank.kick : bank.punch;
             float gain = blocked ? .76f : strong ? .96f : .82f;

@@ -16,11 +16,15 @@ namespace Cd.Combat
         // Jab and kick can branch. A heavy after JJ or KJ ends the string;
         // JK into heavy can still spend meter on the fourth hit.
         bool Terminal => Hits >= MaxHits || last == MoveId.Roundhouse || last == MoveId.Ultimate || last == MoveId.Finisher ||
+            last is MoveId.Hammer or MoveId.Sweep or MoveId.AirKick ||
             (Hits == 3 && last == MoveId.Heavy && previous == MoveId.Normal);
 
         bool Allows(MoveId next)
         {
             if (Terminal || next == MoveId.None) return false;
+            if (last == MoveId.AirPunch) return next == MoveId.AirKick;
+            if (last is MoveId.BodyRush or MoveId.Lunge or MoveId.Elbow or MoveId.ShinTap)
+                return next is MoveId.Heavy or MoveId.Roundhouse;
             if (next == MoveId.Ultimate) return true;
             if (next == MoveId.Roundhouse) return Hits < 3 || last == MoveId.Kick;
             if (Hits >= 3 || last == MoveId.Heavy) return false;
@@ -36,6 +40,13 @@ namespace Cd.Combat
             confirmedAt = frame;
             Hits++;
             DamageUnits += damageUnits;
+        }
+
+        public void JumpCancel()
+        {
+            // Retain the confirmed hit count and damage scaling across takeoff.
+            confirmedAt = bufferedAt = 0;
+            buffered = MoveId.None;
         }
 
         public int Window(int frame) => confirmedAt == 0 || Terminal ? 0 :

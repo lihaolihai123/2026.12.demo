@@ -9,24 +9,29 @@ namespace Cd.Combat
 
         internal int PackedQueue => (held.JumpPressed ? 1 : 0) |
             (count > 0 ? DuelAttackStream.Mask(first) << 1 : 0) |
-            (count > 1 ? DuelAttackStream.Mask(second) << 6 : 0);
+            (count > 1 ? DuelAttackStream.Mask(second) << 7 : 0);
 
         internal void RestoreQueue(InputFrame buttons, int packed)
         {
             this = default;
             held = buttons;
             held.JumpPressed = (packed & 1) != 0;
-            DuelAttackStream.Decode(ref first, (packed >> 1) & 31);
-            DuelAttackStream.Decode(ref second, (packed >> 6) & 31);
-            count = packed >> 6 != 0 ? 2 : packed >> 1 != 0 ? 1 : 0;
+            DuelAttackStream.Decode(ref first, (packed >> 1) & 63);
+            DuelAttackStream.Decode(ref second, (packed >> 7) & 63);
+            count = packed >> 7 != 0 ? 2 : packed >> 1 != 0 ? 1 : 0;
         }
 
-        public void Sample(InputFrame keys)
+        public void Sample(InputFrame keys) => Sample(keys, false, false);
+
+        public void SampleLocal(InputFrame keys, bool parrying) => Sample(keys, true, parrying);
+
+        void Sample(InputFrame keys, bool local, bool parrying)
         {
             bool jump = held.JumpPressed || keys.JumpPressed;
             held = keys.HeldOnly();
             held.JumpPressed = jump;
-            if (jump || held.Guard)
+            if (local && keys.JumpPressed) count = 0;
+            if ((!local && jump) || (held.Guard && !parrying))
             {
                 count = 0;
                 return;
@@ -35,6 +40,21 @@ namespace Cd.Combat
                 !keys.RoundhousePressed && !keys.UltimatePressed && !keys.BurstPressed && !keys.FinisherPressed) return;
             if (count == 0) { first = keys; count = 1; }
             else if (count == 1) { second = keys; count = 2; }
+        }
+
+        public InputFrame TakeLocal()
+        {
+            // Preserve the direction at the button edge even through hit stop.
+            var edge = first;
+            bool directional = count > 0 && (edge.NormalPressed || edge.KickPressed);
+            var input = Take();
+            if (directional)
+            {
+                input.Left = edge.Left;
+                input.Right = edge.Right;
+                input.Crouch = edge.Crouch;
+            }
+            return input;
         }
 
         public InputFrame Take()

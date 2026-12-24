@@ -33,9 +33,9 @@ namespace Cd.Combat.Tests
                 Host.EventRaised += e =>
                 {
                     if (e.Kind != CombatEventKind.Hit && e.Kind != CombatEventKind.Blocked &&
-                        e.Kind != CombatEventKind.GuardBroken) return;
+                        e.Kind != CombatEventKind.GuardBroken && e.Kind != CombatEventKind.Parried) return;
                     Contacts.Add(e);
-                    frozen = Math.Max(frozen, Strike.Get(e.Move).HitStopTicks(e.Kind == CombatEventKind.Blocked));
+                    frozen = Math.Max(frozen, Strike.Get(e.Move).HitStopTicks(e.Kind));
                 };
                 Publish();
             }
@@ -75,6 +75,33 @@ namespace Cd.Combat.Tests
                 else Host.Tick(a, b);
                 Publish();
             }
+        }
+
+        [TestCase(8)]
+        [TestCase(16)]
+        public void DelayedGuestDashAndAirChainMatchEveryAuthoritativeFrame(int delay)
+        {
+            var p = new Peers();
+            for (int t = 1; t <= 130; t++)
+            {
+                InputFrame keys = t switch
+                {
+                    1 or >= 5 and <= 30 => Left,
+                    31 => new InputFrame { Left = true, NormalPressed = true },
+                    43 => new InputFrame { HeavyPressed = true },
+                    47 => Jump,
+                    52 => Jab,
+                    59 => new InputFrame { KickPressed = true },
+                    _ => default
+                };
+                var predicted = p.Draw(Math.Max(0, t - 1 - delay), keys);
+                p.Send(keys);
+                Assert.AreEqual(p.Host.Snapshot, predicted, "Tick " + t);
+            }
+            Assert.AreEqual(4, p.Contacts.Count);
+            Assert.AreEqual(MoveId.AirKick, p.Contacts[3].Move);
+            Assert.AreEqual(0, p.Client.Corrections);
+            Assert.Greater(p.Client.Resimulated, 0);
         }
 
         [TestCase(2)]

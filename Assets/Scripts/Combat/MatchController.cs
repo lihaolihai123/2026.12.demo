@@ -46,6 +46,8 @@ namespace Cd.Combat
                 player = new Fighter(rules, rules.PlayerStartX, 1, 0);
                 rival = new Fighter(rules, rules.RivalStartX, -1, 0);
             }
+            playerFish = checkpoint.Player.IsFish;
+            rivalFish = checkpoint.Rival.IsFish;
             frame = checkpoint.Frame;
             round = checkpoint.RoundNumber;
             remaining = checkpoint.RemainingFrames;
@@ -60,8 +62,12 @@ namespace Cd.Combat
         }
 
         public void StartMatch(MatchRules rules = null)
+            => StartMatch(rules, false, false);
+
+        void StartMatch(MatchRules rules, bool firstFish, bool secondFish)
         {
-            playerFish = rivalFish = false;
+            playerFish = firstFish;
+            rivalFish = secondFish;
             this.rules = rules ?? MatchRules.Default;
             arenaHalfWidth = this.rules.ArenaHalfWidth;
             maxSeparation = 2 * arenaHalfWidth;
@@ -69,12 +75,13 @@ namespace Cd.Combat
             BeginRound(0, 0);
         }
 
+        public void StartOnlineMatch(bool playerIsFish, bool rivalIsFish)
+            => StartMatch(MatchRules.OnlineDuel, playerIsFish, rivalIsFish);
+
         public void StartLocalMatch(bool playerIsFish, bool rivalIsFish, bool continuePractice = false)
         {
             double earned = continuePractice ? Snapshot.Player.Token : 0;
-            StartMatch(MatchRules.LocalDuel);
-            playerFish = playerIsFish;
-            rivalFish = rivalIsFish;
+            StartMatch(MatchRules.LocalDuel, playerIsFish, rivalIsFish);
             if (continuePractice)
             {
                 player.KeepPracticeEnergy(earned);
@@ -95,8 +102,8 @@ namespace Cd.Combat
             round++;
             remaining = rules.RoundFrames;
             playerLeft = true;
-            player = new Fighter(rules, rules.PlayerStartX, 1, playerLevel);
-            rival = new Fighter(rules, rules.RivalStartX, -1, rivalLevel);
+            player = new Fighter(rules, rules.PlayerStartX, 1, playerLevel, playerFish);
+            rival = new Fighter(rules, rules.RivalStartX, -1, rivalLevel, rivalFish);
             ResolveBodies(player.X, rival.X);
             Publish(MatchPhase.Playing);
             EventRaised?.Invoke(new CombatEvent(CombatEventKind.RoundStarted, frame, round));

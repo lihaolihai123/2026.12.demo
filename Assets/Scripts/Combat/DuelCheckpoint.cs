@@ -25,7 +25,12 @@ namespace Cd.Combat
         public int Frame, Facing, Direction, HpUnits, Stun, Recovery, Level, Charge, HoldUntil, RecoveryTicks;
         public MoveId StrikeId;
         public FighterStateType State;
+        // All eight timers and directions fit in two four-byte Fusion words.
+        internal sbyte PreviousDirection, TapDirection;
+        internal byte TapWindow, Flight, JumpBuffer, ParryWindow, ParryCooldown, CounterBuffer;
         internal int Flags;
+        internal const int Fish = 4, GuardHeld = 8, AirUsed = 16, Chasing = 32, CounterStep = 64;
+        internal bool IsFish => (Flags & Fish) != 0;
         internal const int Spent = 1, Linked = 2;
         internal ComboChain Combo;
         internal LocalAttackQueue Pending;

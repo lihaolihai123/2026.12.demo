@@ -4,21 +4,26 @@ namespace Cd.Combat
     // then two bytes of attacks (older first). Never transmit a hit or damage.
     public struct DuelAttackStream
     {
-        const int Clear = 32;
+        const int Clear = 64, Jump = 128;
         int sequence, previous, latest, previousAge, age;
         bool guarding;
 
-        internal static int Mask(InputFrame input) =>
-                (input.NormalPressed ? 1 : 0) | (input.KickPressed ? 2 : 0) |
-                (input.HeavyPressed ? 4 : 0) | (input.RoundhousePressed ? 8 : 0) |
-                (input.UltimatePressed ? 16 : 0);
+        // Store one prioritized action and its direction at the actual press, even
+        // if that packet is lost or the player releases the direction in hit stop.
+        internal static int Mask(InputFrame input)
+        {
+            int action = input.UltimatePressed ? 5 : input.RoundhousePressed ? 4 :
+                input.HeavyPressed ? 3 : input.KickPressed ? 2 : input.NormalPressed ? 1 : 0;
+            if (action is not (1 or 2)) return action;
+            return action | (input.Left ? 8 : 0) | (input.Right ? 16 : 0) | (input.Crouch ? 32 : 0);
+        }
 
         public int Write(InputFrame input)
         {
             int mask = Mask(input);
-            if (input.Guard) mask = 0;
-            if (input.ClearAttackBuffer || input.JumpPressed || (input.Guard && !guarding))
-                mask = Clear;
+            if (input.JumpPressed) mask |= Jump;
+            if (input.Guard && !guarding) mask |= Clear;
+            if (input.ClearAttackBuffer) mask = Clear;
             guarding = input.Guard;
 
             // Repeat each edge for at most three more sends to cover brief loss.
@@ -26,7 +31,7 @@ namespace Cd.Combat
             if (latest != 0 && ++age > 3) latest = 0;
             if (mask != 0)
             {
-                previous = mask == Clear ? 0 : latest;
+                previous = (mask & (Clear | Jump)) != 0 ? 0 : latest;
                 previousAge = age;
                 latest = mask;
                 sequence = (sequence + 1) & 0xffff;
@@ -37,11 +42,19 @@ namespace Cd.Combat
 
         internal static void Decode(ref InputFrame input, int value)
         {
-            input.NormalPressed = (value & 1) != 0;
-            input.KickPressed = (value & 2) != 0;
-            input.HeavyPressed = (value & 4) != 0;
-            input.RoundhousePressed = (value & 8) != 0;
-            input.UltimatePressed = (value & 16) != 0;
+            int action = value & 7;
+            input.NormalPressed = action == 1;
+            input.KickPressed = action == 2;
+            input.HeavyPressed = action == 3;
+            input.RoundhousePressed = action == 4;
+            input.UltimatePressed = action == 5;
+            input.JumpPressed = (value & Jump) != 0;
+            if (action is 1 or 2)
+            {
+                input.Left = (value & 8) != 0;
+                input.Right = (value & 16) != 0;
+                input.Crouch = (value & 32) != 0;
+            }
             input.ClearAttackBuffer = (value & Clear) != 0;
         }
     }
@@ -88,6 +101,7 @@ namespace Cd.Combat
             {
                 missing = 0;
                 held = sample.HeldOnly();
+                sample = held; // jump edges, like strikes, are deduplicated by the sequence
                 int id = (int)((uint)history >> 16);
                 int delta = (id - sequence) & 0xffff;
                 if (delta > 0 && delta < 0x8000)
@@ -96,7 +110,7 @@ namespace Cd.Combat
                     Append(sample, history);
                     sequence = id;
                 }
-                else buffered.Sample(sample);
+                else buffered.SampleLocal(sample, true);
             }
             else if (++missing > 3)
             {
@@ -104,10 +118,10 @@ namespace Cd.Combat
                 buffered = default;
                 clear = true;
             }
-            else buffered.Sample(held);
+            else buffered.SampleLocal(held, true);
 
             if (frozen) return default;
-            var result = buffered.Take();
+            var result = buffered.TakeLocal();
             result.ClearAttackBuffer = clear;
             clear = false;
             return result;
@@ -121,7 +135,7 @@ namespace Cd.Combat
                 buffered = default;
                 clear = true;
             }
-            buffered.Sample(sample);
+            buffered.SampleLocal(sample, true);
         }
     }
 }

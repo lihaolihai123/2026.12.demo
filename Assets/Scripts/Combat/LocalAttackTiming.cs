@@ -23,6 +23,14 @@ namespace Cd.Combat
             MoveId.Heavy      => new(10, 6, 17, 12),
             MoveId.Roundhouse => new(14, 7, 21, 15),
             MoveId.Ultimate   => new(10, 6, 23, 14),
+            MoveId.BodyRush   => new(11, 8, 17, 15),
+            MoveId.Lunge      => new(10, 7, 15, 13),
+            MoveId.Hammer     => new(13, 9, 19, 16),
+            MoveId.Elbow      => new(7, 5, 13, 10),
+            MoveId.Sweep      => new(12, 8, 20, 16),
+            MoveId.ShinTap    => new(7, 5, 13, 10),
+            MoveId.AirPunch   => new(6, 5, 15, 11),
+            MoveId.AirKick    => new(8, 6, 18, 13),
             _ => throw new ArgumentOutOfRangeException(nameof(move))
         };
 

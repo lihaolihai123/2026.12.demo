@@ -147,13 +147,14 @@ namespace Cd.Duel
         void OnCombat(CombatEvent e)
         {
             if(e.Kind!=CombatEventKind.Hit && e.Kind!=CombatEventKind.Blocked &&
-               e.Kind!=CombatEventKind.GuardBroken) return;
+               e.Kind!=CombatEventKind.GuardBroken && e.Kind!=CombatEventKind.Parried) return;
             lessons?.Contact(e,State);
-            bool guarded=e.Kind==CombatEventKind.Blocked;
+            bool guarded=e.Kind is CombatEventKind.Blocked or CombatEventKind.Parried;
             bool p1=e.Target==FighterId.Player;
             var target=p1?State.Player:State.Rival;
             var source=p1?State.Rival:State.Player;
             float h=(float)Strike.Get(e.Move).Height;
+            if (e.Move is MoveId.AirPunch or MoveId.AirKick) h += (float)source.Y;
             if (hud) hud.Impact(new Vector3((float)target.X-.16f*source.Facing,h,0),e);
             if (!networkMovement)
             {
@@ -161,7 +162,7 @@ namespace Cd.Duel
                 Damage[index]+=(int)System.Math.Round(e.Amount*100);
                 if(e.Kind==CombatEventKind.Hit) { Hits[index]++; Best[index]=Mathf.Max(Best[index],e.ComboHits); }
                 if (e.Move != MoveId.Finisher)
-                    stop=Mathf.Max(stop,Strike.Get(e.Move).HitStopTicks(guarded)/(float)MatchRules.FramesPerSecond);
+                    stop=Mathf.Max(stop,Strike.Get(e.Move).HitStopTicks(e.Kind)/(float)MatchRules.FramesPerSecond);
             }
             shake=Mathf.Max(shake,guarded?.013f:e.ComboHits>=4?.072f:e.ComboHits==3?.055f:.043f);
             effects.Contact(e);
@@ -248,8 +249,8 @@ namespace Cd.Duel
                 {
                     InputFrame a=default,b=default;
                     DuelControls.Sample(k,ref a,ref b);
-                    first.Sample(a);
-                    if (!cpu) second.Sample(b);
+                    first.SampleLocal(a, State.Player.State == FighterStateType.Parry);
+                    if (!cpu) second.SampleLocal(b, State.Rival.State == FighterStateType.Parry);
                 }
             }
             if(help) return;
@@ -267,8 +268,8 @@ namespace Cd.Duel
             while(accumulator>=MatchRules.StepSeconds && stop<=0 && State.Phase==MatchPhase.Playing)
             {
                 var opponent = lessons != null ? lessons.Opponent(State) :
-                    cpu ? DuelControls.Spar(State,p2BigFish) : second.Take();
-                match.Tick(first.Take(),opponent);
+                    cpu ? DuelControls.Spar(State,p2BigFish) : second.TakeLocal();
+                match.Tick(first.TakeLocal(),opponent);
                 if (match.FinisherTick != 0) first=second=default;
                 else lessons?.Observe(State);
                 accumulator-=MatchRules.StepSeconds;

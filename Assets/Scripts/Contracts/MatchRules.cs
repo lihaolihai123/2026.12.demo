@@ -13,8 +13,9 @@ namespace Cd.Combat
         public static MatchRules OnlineDuel { get; } = new MatchRules(-1.18, 1.18, 2.5, .76, 2.55,
             localAttackTiming: true);
         public bool LocalAttackTiming { get; }
-        // Local playtest only. The online rules and rollback layout stay on the released version.
+        // Local meter, burst and finisher remain separate from the shared movement and attacks.
         public bool LocalSkills { get; }
+        public bool Techniques => LocalSkills || this == OnlineDuel;
         public int PulseCost => LocalSkills ? 20 : 50;
         public const int BurstCost = 50, MaxEnergy = 100;
         public const int BurstDuration = 8 * FramesPerSecond, BurstCooldown = 15 * FramesPerSecond;

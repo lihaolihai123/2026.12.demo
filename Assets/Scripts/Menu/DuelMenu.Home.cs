@@ -213,11 +213,20 @@ namespace Cd.Duel
                 ui.Label(a[i], 325, y, 130, 58, 22, Ivory); ui.Label(b[i], 477, y, 155, 58, 22, Ivory);
             }
             PanelBox(690, 133, 519, 460);
-            ui.Label("推荐连招", 735, 168, 395, 54, 30, Gold, Left, true);
-            ui.Label("J  →  J  →  U\nJ  →  K  →  I\nJ  →  J  →  K  →  I\nJ  →  K  →  U  →  空格", 735, 235, 439, 210, 29, Ivory, Left, true);
-            ui.Label(Online ? "靠近后出招，每击松开再按。\n脉冲消耗 50 能量，满能量时按住突破键 3 秒。" :
-                "本地    拳脚命中回蓝，格挡不回蓝。\n脉冲 20 蓝，爆气 50 蓝，持续 8 秒。\n满蓝按住突破键 3 秒，或用大肥鱼\n释放无量白饭，消耗全部蓝量。", 729, 432, 455, 139, 20, Soft, Left);
-            ui.Footer("Esc   返回    /    本地对战可暂停，联机对战会继续计时。", Back);
+            ui.Label(Online ? "联机进阶招式" : "本地进阶招式", 721, 151, 456, 46, 27, Gold, Left, true);
+            string[] actions = { "前冲 / 后撤", "冲撞 / 踏步冲拳", "下砸 / 进身肘", "截腿 / 低位扫腿",
+                "空中拳 / 踢", "升龙追击", "精准格挡", "反击" };
+            string[] keys = { "双击前 / 后", "前 + J", "下 + J", "下 + K", "跳起后 J / K",
+                "U → W → J → K", "受击前瞬间按 H", "精准格挡后 J / K" };
+            for (int i=0; i<actions.Length; i++)
+            {
+                ui.Label(actions[i],721,202+i*36,216,36,20,Ivory,Left);
+                ui.Label(keys[i],932,202+i*36,246,36,20,Cyan,Right,true);
+            }
+            ui.Fill(721,501,456,1,Alpha(Soft,.4f));
+            ui.Label("地面连招    J → J → K → I      /      J → K → U → 空格",710,505,479,38,18,Gold);
+            ui.Label(Online ? "脉冲 50 能量    满能量长按突破键 3 秒" : "脉冲 20 蓝    爆气 50 蓝    满蓝长按突破键 3 秒",708,543,482,35,18,Soft);
+            ui.Footer(Online ? "双方都用 1P 按键    /    前指朝对手的方向    /    联机查看招式时对战继续" : "前为面向对手的方向    /    双招名称依次为大肥鱼、克劳德    /    2P 用左表对应按键", Back);
         }
         void Story()
         {

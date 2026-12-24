@@ -35,12 +35,12 @@ namespace Cd.Combat
         public void Contact(CombatEvent e, in MatchSnapshot s)
         {
             if (Passed) return;
-            if (Step == 3 && e.Target == FighterId.Player && e.Kind == CombatEventKind.Blocked)
+            if (Step == 3 && e.Target == FighterId.Player && (e.Kind == CombatEventKind.Blocked || e.Kind == CombatEventKind.Parried))
                 Passed = ++blocks == 3;
             if (e.Source != FighterId.Player || e.Kind != CombatEventKind.Hit) return;
             if (Step == 2)
             {
-                if (e.Move == MoveId.Normal) flags |= 1;
+                if (e.Move is MoveId.Normal or MoveId.BodyRush or MoveId.Lunge) flags |= 1;
                 if (e.Move == MoveId.Kick) flags |= 2;
                 Passed = flags == 3;
             }

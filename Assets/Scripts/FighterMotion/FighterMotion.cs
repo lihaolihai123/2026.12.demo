@@ -60,6 +60,9 @@ namespace Cd.Duel
             if (won && finish >= .18f) return (F.Proud, C.Salute);
             switch (f.State)
             {
+                case Dash: return (F.Rush,C.Rush);
+                case Backstep: return (F.Retreat,C.Retreat);
+                case Parry: return (F.GuardImpact,C.Parry);
                 case Move: return f.Direction == f.Facing ? (F.StepIn,C.StepIn) : (F.StepOut,C.StepOut);
                 case Jump: return (F.Hop,C.Hop);
                 case Crouch: return (F.Duck,C.Duck);
@@ -75,6 +78,11 @@ namespace Cd.Duel
                 case Attack:
                     return f.Move switch
                     {
+                        MoveId.BodyRush or MoveId.Lunge => (F.HeadRush,C.Lunge),
+                        MoveId.Hammer or MoveId.Elbow => (F.Hammer,C.Elbow),
+                        MoveId.ShinTap or MoveId.Sweep => (F.ShinTap,C.Sweep),
+                        MoveId.AirPunch => (F.AirPaw,C.AirPalm),
+                        MoveId.AirKick => (F.AirKick,C.AirKick),
                         MoveId.Normal when f.AttackIndex > 0 => (F.Answer,C.Cross),
                         MoveId.Normal => (F.Paw,C.Jab),
                         MoveId.Kick when f.AttackIndex > 0 => (F.ShinTap,C.LowKick),
@@ -93,6 +101,8 @@ namespace Cd.Duel
             float t = Mathf.Max(0, frame - 1);
             switch (id)
             {
+                case F.Rush: return Mathf.Clamp01(t / 16);
+                case F.Retreat: return Mathf.Clamp01(t / 18);
                 case F.Breathe: return 0;
                 case F.StepIn:
                 case F.StepOut: return Mathf.Repeat(t / (duration * 60), 1);
@@ -100,6 +110,7 @@ namespace Cd.Duel
                 case F.Cover:
                 case F.LowCover:
                 case F.Duck: return Mathf.Min(.4f, frame * .085f);
+                case F.GuardImpact when f.State == Parry: return Mathf.Lerp(.18f,1,t / 15);
                 case F.GuardImpact: return Mathf.Lerp(.10f, .76f, (f.GuardImpactFrame - 1) / 13f);
                 case F.Stagger:
                     return Mathf.Lerp(.08f, 1, t / Mathf.Max(1, f.StunTicks - 1));

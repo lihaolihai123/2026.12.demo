@@ -1,8 +1,12 @@
 namespace Cd.Combat
 {
     public enum MatchPhase { NotStarted, Playing, Paused, RoundEnded, MatchEnded }
-    public enum FighterStateType { Idle, Move, Crouch, Jump, Guard, Attack, HitStun, Breakthrough, Dead }
-    public enum MoveId { None, Normal, SkillA, SkillB, SkillC, SkillD, Ultimate, Heavy, Kick, Roundhouse, Finisher }
+    public enum FighterStateType { Idle, Move, Crouch, Jump, Guard, Attack, HitStun, Breakthrough, Dead, Dash, Backstep, Parry }
+    public enum MoveId
+    {
+        None, Normal, SkillA, SkillB, SkillC, SkillD, Ultimate, Heavy, Kick, Roundhouse, Finisher,
+        BodyRush, Lunge, Hammer, Elbow, Sweep, ShinTap, AirPunch, AirKick
+    }
 
     /// <summary>脚底世界坐标，Z 固定为 0。Facing 为 +1 朝右、-1 朝左。</summary>
     public readonly struct FighterSnapshot

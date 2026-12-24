@@ -8,7 +8,9 @@ namespace Cd.Combat.Tests
 {
     public class BattleMotionTests
     {
-        static readonly MoveId[] Moves = { MoveId.Normal, MoveId.Kick, MoveId.Heavy, MoveId.Roundhouse, MoveId.Ultimate };
+        static readonly MoveId[] Moves = { MoveId.Normal, MoveId.Kick, MoveId.Heavy, MoveId.Roundhouse, MoveId.Ultimate,
+            MoveId.BodyRush, MoveId.Lunge, MoveId.Hammer, MoveId.Elbow, MoveId.Sweep, MoveId.ShinTap,
+            MoveId.AirPunch, MoveId.AirKick };
 
         [Test]
         public void ContactStaysAtAuthoredAccentThroughRetiming()

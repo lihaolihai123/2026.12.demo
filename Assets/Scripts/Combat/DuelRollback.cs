@@ -28,7 +28,8 @@ namespace Cd.Combat
                 last.State == FighterStateType.HitStun || Math.Abs(f.X - last.X) > .65 ||
                 Math.Abs(f.Y - last.Y) > .65) return f;
             double dx = f.X - last.X, dy = f.Y - last.Y;
-            double x = last.X + Math.Clamp(dx, -.075 * ticks, .075 * ticks);
+            double stride = f.State is FighterStateType.Dash or FighterStateType.Backstep ? .13 : .075;
+            double x = last.X + Math.Clamp(dx, -stride * ticks, stride * ticks);
             double y = last.Y + Math.Clamp(dy, -.17 * ticks, .17 * ticks);
             return f.WithPosition(x, y);
         }
@@ -71,8 +72,8 @@ namespace Cd.Combat
 
         void OnSimulatedEvent(CombatEvent e)
         {
-            if (e.Kind is CombatEventKind.Hit or CombatEventKind.Blocked or CombatEventKind.GuardBroken)
-                frozen = Math.Max(frozen, Strike.Get(e.Move).HitStopTicks(e.Kind == CombatEventKind.Blocked));
+            if (e.Kind is CombatEventKind.Hit or CombatEventKind.Blocked or CombatEventKind.GuardBroken or CombatEventKind.Parried)
+                frozen = Math.Max(frozen, Strike.Get(e.Move).HitStopTicks(e.Kind));
         }
 
         public void Reset()
@@ -109,7 +110,6 @@ namespace Cd.Combat
         {
             if (simulation.Snapshot.IsRoundOver) return;
             var sample = keys.HeldOnly();
-            sample.JumpPressed = keys.JumpPressed;
             var a = host.PredictHeld(frozen > 0);
             var b = guest.Read(true, history, sample, frozen > 0);
             if (frozen > 0) { frozen--; simulation.TickHitStop(); }

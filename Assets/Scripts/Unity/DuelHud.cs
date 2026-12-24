@@ -24,7 +24,7 @@ namespace Cd.Duel
             internal Vector3 contact;
             internal CombatEventKind kind;
             internal int lastHp, lastEnergy, lastLevel;
-            bool canFollow;
+            bool canFollow, canCounter, canChase;
             internal bool fish;
             internal LocalMeter meter;
 
@@ -40,15 +40,20 @@ namespace Cd.Duel
                 int hp = Mathf.CeilToInt((float)f.Hp);
                 if (lastHp != hp) health.text = (lastHp = hp).ToString();
                 int value = (int)f.Token;
-                if (lastEnergy != value || lastLevel != f.Level || canFollow != (f.CancelFrames > 0))
+                bool chase = f.Move == MoveId.Heavy && f.CancelFrames > 0;
+                bool counter = f.State == FighterStateType.Parry;
+                if (lastEnergy != value || lastLevel != f.Level || canFollow != (f.CancelFrames > 0) ||
+                    canCounter != counter || canChase != chase)
                 {
+                    canCounter = counter;
+                    canChase = chase;
                     canFollow = f.CancelFrames > 0;
                     lastEnergy = value;
                     lastLevel = f.Level;
                     percent.text = value + "%";
-                    ready.text = canFollow ? "可追击" : f.Level > 0 ? "觉醒  ×1.2" : value >= 100 ? "突破就绪" :
+                    ready.text = canCounter ? "可反击" : canChase ? "可跳追" : canFollow ? "可追击" : f.Level > 0 ? "觉醒  ×1.2" : value >= 100 ? "突破就绪" :
                         value >= 50 ? "脉冲就绪" : "能量积蓄";
-                    ready.color = canFollow ? new Color32(255,211,80,255) :
+                    ready.color = canCounter || canFollow ? new Color32(255,211,80,255) :
                         value >= 50 || f.Level > 0 ? accent : Color.white;
                 }
                 life.Fill((float)f.Hp / (float)(meter == null ? MatchRules.OnlineDuel : MatchRules.LocalDuel).InitialHp);
@@ -131,15 +136,20 @@ namespace Cd.Duel
             target.kind = e.Kind;
             target.contact = point;
             target.parry.text = e.Kind == CombatEventKind.Hit ? "" :
-                e.Kind == CombatEventKind.Blocked ? "格挡" : "破防";
+                e.Kind == CombatEventKind.Parried ? "精准格挡" : e.Kind == CombatEventKind.Blocked ? "格挡" : "破防";
             target.count = 0;
             attacker.move.text = e.Move switch
             {
-                MoveId.Normal => "刺拳", MoveId.Kick => "正踢", MoveId.Heavy => "重直拳",
+                MoveId.Normal => "刺拳", MoveId.Kick => "正踢", MoveId.Heavy => "升龙",
+                MoveId.BodyRush => "冲撞", MoveId.Lunge => "踏步冲拳",
+                MoveId.Hammer => "合拳下砸", MoveId.Elbow => "进身肘",
+                MoveId.Sweep => "低位扫腿", MoveId.ShinTap => "截腿",
+                MoveId.AirPunch => attacker.fish ? "俯冲拳" : "空中压掌",
+                MoveId.AirKick => attacker.fish ? "空中双蹬" : "空中侧踹",
                 MoveId.Roundhouse => "回旋踢", MoveId.Ultimate => "脉冲", MoveId.Finisher => "无量白饭", _ => "交锋"
             };
             attacker.outcome.text = e.Kind == CombatEventKind.Hit ? "命中" :
-                e.Kind == CombatEventKind.Blocked ? "被格挡" : "破防";
+                e.Kind == CombatEventKind.Parried ? "被弹开" : e.Kind == CombatEventKind.Blocked ? "被格挡" : "破防";
             // The match supplies totals even if a remote render skipped a hit.
             attacker.count = e.ComboHits;
             if (e.ComboHits > 1)
@@ -186,7 +196,8 @@ namespace Cd.Duel
             side.burst.alpha = 1 - t;
             if (t >= 1) return;
             ((RectTransform)side.burst.transform).anchoredPosition = Project(camera, side.contact);
-            var color = side.kind == CombatEventKind.Blocked ? right.accent : left.accent;
+            var color = side.kind == CombatEventKind.Parried ? Gold :
+                side.kind == CombatEventKind.Blocked ? right.accent : left.accent;
             side.parry.color = color;
             side.parry.rectTransform.anchoredPosition = Vector2.up * (125 + 50*t);
             for (int i = 0; i < side.sparks.Length; i++)

@@ -31,9 +31,14 @@ namespace Cd.Combat
         };
 
         // Shared by local rendering and the authoritative 60 Hz online clock.
+        public int HitStopTicks(CombatEventKind kind) =>
+            kind == CombatEventKind.Parried ? 5 : HitStopTicks(kind == CombatEventKind.Blocked);
+
         public int HitStopTicks(bool blocked) => blocked ? 1 : Id switch
         {
-            MoveId.Normal => 1,
+            MoveId.Normal or MoveId.ShinTap => 1,
+            MoveId.BodyRush or MoveId.Lunge or MoveId.Hammer or MoveId.Elbow or MoveId.Sweep
+                or MoveId.AirPunch or MoveId.AirKick => 2,
             MoveId.Kick or MoveId.Heavy => 2,
             MoveId.Roundhouse or MoveId.Ultimate => 3,
             MoveId.Finisher => 10,
@@ -54,6 +59,15 @@ namespace Cd.Combat
             MoveId.Kick => new Strike(id, 43, 19, 24, 24, 20, .99, .92, .24),
             MoveId.Roundhouse => new Strike(id, 65, 28, 34, 39, 30, 1.25, 1.12, .48),
             MoveId.Ultimate => new Strike(id, 49, 18, 24, 46, 32, 2.04, 1.13, .68),
+            // Local directionals. Aerial heights are relative to the fighter's feet.
+            MoveId.BodyRush => new Strike(id, 35, 14, 18, 15, 19, .91, .94, .39),
+            MoveId.Lunge => new Strike(id, 38, 14, 17, 15, 18, 1.04, 1.18, .32),
+            MoveId.Hammer => new Strike(id, 46, 18, 22, 19, 22, .92, .86, .27),
+            MoveId.Elbow => new Strike(id, 33, 11, 14, 14, 16, .76, 1.08, .20),
+            MoveId.Sweep => new Strike(id, 47, 19, 24, 17, 23, 1.18, .32, .42),
+            MoveId.ShinTap => new Strike(id, 28, 9, 12, 12, 15, .94, .40, .17),
+            MoveId.AirPunch => new Strike(id, 50, 20, 25, 12, 19, 1.02, .64, .16),
+            MoveId.AirKick => new Strike(id, 54, 23, 29, 16, 24, 1.22, .57, .48),
             // Guaranteed contact. Fighter.Receive derives damage from the defender's max HP.
             MoveId.Finisher => new Strike(id, 90, 46, 46, 0, 56, 0, 1.05, 1.05),
             _ => throw new ArgumentOutOfRangeException(nameof(id))

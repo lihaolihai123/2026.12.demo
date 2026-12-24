@@ -21,11 +21,12 @@ namespace ArenaDemo.Networking
         }
 
         // The engine-independent combat assembly has no Fusion dependency. Transfer the
-        // 87-word checkpoint, two four-word queues and hit stop as 96 lossless words.
+        // 91-word checkpoint, two four-word queues and hit stop as 100 lossless words.
         public struct ReplayWords : INetworkStruct
         {
             public _64 Head;
             public _32 Tail;
+            public _4 Techniques;
         }
 
         [StructLayout(LayoutKind.Explicit)]
@@ -93,7 +94,6 @@ namespace ArenaDemo.Networking
                     sample = new InputFrame
                     {
                         Left = packet.Move.x < -.5f, Right = packet.Move.x > .5f,
-                        JumpPressed = packet.WasPressed(FightButton.Jump, previous),
                         Crouch = packet.IsHeld(FightButton.Crouch),
                         Guard = packet.IsHeld(FightButton.Guard),
                         BreakthroughHeld = packet.IsHeld(FightButton.Breakthrough)
@@ -122,7 +122,7 @@ namespace ArenaDemo.Networking
         void RecordContact(CombatEvent e)
         {
             if (e.Kind != CombatEventKind.Hit && e.Kind != CombatEventKind.Blocked &&
-                e.Kind != CombatEventKind.GuardBroken) return;
+                e.Kind != CombatEventKind.GuardBroken && e.Kind != CombatEventKind.Parried) return;
             var hit = new Contact { Frame = e.Frame, Move = e.Move, Kind = e.Kind,
                 ComboHits = e.ComboHits, ComboDamageUnits = e.ComboDamageUnits,
                 DamageUnits = (int)System.Math.Round(e.Amount * 100) };
@@ -138,7 +138,7 @@ namespace ArenaDemo.Networking
                 damage2 += hit.DamageUnits;
                 if (e.Kind == CombatEventKind.Hit) { hits2++; best2 = Mathf.Max(best2,e.ComboHits); }
             }
-            hitStop = Mathf.Max(hitStop, Strike.Get(e.Move).HitStopTicks(e.Kind == CombatEventKind.Blocked));
+            hitStop = Mathf.Max(hitStop, Strike.Get(e.Move).HitStopTicks(e.Kind));
         }
 
         void Begin(PlayerRef guest, bool newMatch)
@@ -147,7 +147,7 @@ namespace ArenaDemo.Networking
             endTicks = hitStop = 0;
             hostInput = guestInput = default;
             firstHit = secondHit = default;
-            if (newMatch) { hits1=hits2=damage1=damage2=best1=best2=0; match.StartMatch(Rules); }
+            if (newMatch) { hits1=hits2=damage1=damage2=best1=best2=0; match.StartOnlineMatch(lobby && Room.P1 == 1, lobby && Room.P2 == 1); }
             else match.StartRound();
             Publish(guest);
         }

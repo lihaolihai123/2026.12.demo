@@ -32,7 +32,7 @@ namespace Cd.Combat
                 return;
             }
             if (!keys.NormalPressed && !keys.KickPressed && !keys.HeavyPressed &&
-                !keys.RoundhousePressed && !keys.UltimatePressed) return;
+                !keys.RoundhousePressed && !keys.UltimatePressed && !keys.BurstPressed && !keys.FinisherPressed) return;
             if (count == 0) { first = keys; count = 1; }
             else if (count == 1) { second = keys; count = 2; }
         }
@@ -47,6 +47,8 @@ namespace Cd.Combat
             input.HeavyPressed = first.HeavyPressed;
             input.RoundhousePressed = first.RoundhousePressed;
             input.UltimatePressed = first.UltimatePressed;
+            input.BurstPressed = first.BurstPressed;
+            input.FinisherPressed = first.FinisherPressed;
             first = second;
             count--;
             return input;

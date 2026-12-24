@@ -9,10 +9,15 @@ namespace Cd.Combat
         public const double StepSeconds = 1.0 / FramesPerSecond;
         public static MatchRules Default { get; } = new MatchRules();
         public static MatchRules LocalDuel { get; } = new MatchRules(-1.18, 1.18, 3.25, .76, 2.55,
-            localAttackTiming: true);
+            initialHp: 500, initialToken: 0, localAttackTiming: true, localSkills: true);
         public static MatchRules OnlineDuel { get; } = new MatchRules(-1.18, 1.18, 2.5, .76, 2.55,
             localAttackTiming: true);
         public bool LocalAttackTiming { get; }
+        // Local playtest only. The online rules and rollback layout stay on the released version.
+        public bool LocalSkills { get; }
+        public int PulseCost => LocalSkills ? 20 : 50;
+        public const int BurstCost = 50, MaxEnergy = 100;
+        public const int BurstDuration = 8 * FramesPerSecond, BurstCooldown = 15 * FramesPerSecond;
 
         public double PlayerStartX { get; }
         public double RivalStartX { get; }
@@ -28,7 +33,7 @@ namespace Cd.Combat
             double arenaHalfWidth = 4.75, double minSeparation = .76,
             double moveSpeed = 2.95, int roundSeconds = 100,
             double initialHp = 300, double initialDefense = 100, double initialToken = 50,
-            bool localAttackTiming = false)
+            bool localAttackTiming = false, bool localSkills = false)
         {
             RequirePositive(arenaHalfWidth, nameof(arenaHalfWidth));
             RequirePositive(minSeparation, nameof(minSeparation));
@@ -54,7 +59,8 @@ namespace Cd.Combat
             InitialHp = initialHp;
             InitialDefense = initialDefense;
             InitialToken = initialToken;
-            LocalAttackTiming = localAttackTiming;
+            LocalSkills = localSkills;
+            LocalAttackTiming = localAttackTiming || localSkills;
         }
 
         private static void RequirePositive(double value, string name)

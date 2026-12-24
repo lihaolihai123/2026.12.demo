@@ -21,6 +21,7 @@ namespace Cd.Combat
         // Measured in simulation ticks. Faster streams need less time in reserve.
         public double BufferTicks => Math.Clamp(1.25 * gap + jitter + .65, 1.9, 6);
         public int Holds { get; private set; }
+        public float SampleTick => count == 0 ? 0 : (float)Math.Max(At(0).Tick, cursor);
 
         public void Reset()
         {
@@ -119,9 +120,7 @@ namespace Cd.Combat
                 if ((x - local.X) * side < rules.MinSeparation)
                     x = Math.Clamp(local.X + side * rules.MinSeparation, -rules.ArenaHalfWidth, rules.ArenaHalfWidth);
             }
-            var remote = new FighterSnapshot(x, y, f.Facing, f.State, f.Hp, f.Defense, f.Token,
-                f.Move, f.ActionFrame, f.Level, f.BreakthroughSeconds, f.SkillDCooldownSeconds,
-                f.UltimateCooldownSeconds, f.Direction, f.ComboHits, f.CancelFrames);
+            var remote = f.WithPosition(x, y);
             return new MatchSnapshot(predicted.Phase, predicted.Frame, predicted.RoundNumber,
                 predicted.RemainingFrames, remote, local, predicted.PlayerWins, predicted.RivalWins);
         }
@@ -166,6 +165,8 @@ namespace Cd.Combat
             }
             var pose = same ? a : b;
             pose.Frame = (int)raw;
+            if (same && pose.State == FighterStateType.Guard)
+                pose.Recovery = Math.Max(0, a.Recovery - (pose.Frame - a.Frame));
             var result = pose.View();
             actionFrame = result.ActionFrame;
             // Attack clips remap authored startup/recovery. Sample between adjacent

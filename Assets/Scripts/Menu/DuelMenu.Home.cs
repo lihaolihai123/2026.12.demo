@@ -9,9 +9,9 @@ namespace Cd.Duel
     public sealed partial class DuelMenu
     {
         const TextAnchor Left = TextAnchor.MiddleLeft, Right = TextAnchor.MiddleRight, Center = TextAnchor.MiddleCenter;
-        static readonly string[] Modes = { "好友房间", "本地双人", "电脑陪练", "在线大厅", "排位模拟", "剧情序章", "系统设置" };
-        static readonly string[] English = { "ROOM MATCH", "LOCAL VS", "TRAINING", "SKY LOBBY", "RANKED SIM", "STORY", "OPTIONS" };
-        static readonly string[] Details = { "创建中国区房间或粘贴好友发来的完整房间码。", "两名玩家使用同一键盘，分别选择角色。", "选择你的角色与电脑对手，练习连招。", "中国区四人广场  ·  挑战房主或向同伴打招呼。", "与电脑对战，积分仅保存在本机。", "阅读序章《消失的一秒》，进入练习战。", "调整音量和显示模式，查看按键与连招。" };
+        static readonly string[] Modes = { "好友房间", "本地双人", "电脑陪练", "在线大厅", "排位对战", "剧情序章", "新手教学", "系统设置" };
+        static readonly string[] English = { "ROOM MATCH", "LOCAL VS", "TRAINING", "SKY LOBBY", "RANKED", "STORY", "TUTORIAL", "OPTIONS" };
+        static readonly string[] Details = { "创建中国区房间或粘贴好友发来的完整房间码。", "两名玩家使用同一键盘，分别选择角色。", "选择你的角色与电脑对手，练习连招。", "中国区四人广场  ·  挑战房主或向同伴打招呼。", "中国区真人匹配，三局两胜。查看本赛季排行榜。", "阅读序章《消失的一秒》，进入练习战。", "在秋日峡谷练习基础操作、爆气与大肥鱼的终结技。", "调整音量和显示模式，查看按键与连招。" };
         const string RegionLabel = "中国大陆  ·  CN";
         void Render()
         {
@@ -22,6 +22,9 @@ namespace Cd.Duel
                 case Page.Battle: ui.Hit("对战菜单", 522, 664, 237, 55, Pause); break;
                 case Page.Title: TitleScreen(); break;
                 case Page.Home: Home(); break;
+                case Page.Rank: RankHub(); break;
+                case Page.Ladder: Leaderboard(); break;
+                case Page.Queue: Matchmaking(); break;
                 case Page.Story: Story(); break;
                 case Page.Friends: Friends(); break;
                 case Page.Connecting:
@@ -39,10 +42,10 @@ namespace Cd.Duel
                 case Page.Keys: Keys(); break;
                 case Page.Confirm:
                     ui.Fill(0, 0, 1280, 720, Alpha(Ink, .86f)); PanelBox(320, 207, 640, 301);
-                    ui.Label(room && room.Host ? "解散房间并离开？" : "离开当前对战？", 332, 239, 616, 68, 35, Ivory, Center, true);
-                    ui.Label(room && room.Host ? "所有连接的玩家都会离开本房间。" : "当前对局进度不会保留。", 360, 314, 560, 42, 21, Soft);
+                    ui.Label(ranked ? "确定认输并离开排位赛？" : room && room.Host ? "解散房间并离开？" : "离开当前对战？", 332, 239, 616, 68, 35, Ivory, Center, true);
+                    ui.Label(ranked ? "开战后离开计为一负，最多扣 15 分。" : room && room.Host ? "所有连接的玩家都会离开本房间。" : "当前对局进度不会保留。", 360, 314, 560, 42, 21, Soft);
                     ui.Button("取消", 379, 398, 240, 60, Back, true);
-                    ui.Button("确认离开", 661, 398, 240, 60, () => Leave(Page.Home)); break;
+                    ui.Button("确认离开", 661, 398, 240, 60, () => { if (ranked) Concede(); else Leave(Page.Home); }); break;
             }
         }
         void PanelBox(int x, int y, int w, int h)
@@ -58,6 +61,7 @@ namespace Cd.Duel
             ui.Button("✦   进入游戏   ✦", 437, 519, 406, 68, () => Show(Page.Home), true, 32);
             ui.Button("好友联机", 437, 602, 195, 52, () => Show(Page.Friends));
             ui.Button("本地双人", 648, 602, 195, 52, () => StartLocal(false));
+            ui.Button("新手教学", 78, 602, 195, 52, StartTutorial);
             ui.Label("Enter   进入主菜单", 948, 643, 285, 40, 17, Soft, Right);
         }
         void Hero()
@@ -78,10 +82,11 @@ namespace Cd.Duel
         void Home()
         {
             Hero(); ui.Header("主菜单", "MAIN MENU", "旅行者    /    1P");
+            ui.Button("B   排行榜", 1028, 99, 193, 48, OpenLadder, false, 20);
             ui.Label("✦    M O D E   S E L E C T", 72, 100, 426, 48, 20, Gold, Left, true);
             for (int i = 0; i < Modes.Length; i++)
             {
-                int n = i, x = 66 + (i == menuIndex ? 18 : 0), y = 155 + i * 68;
+                int n = i, x = 66 + (i == menuIndex ? 18 : 0), y = 146 + i * 63;
                 bool hot = i == menuIndex;
                 Color fg = hot ? Hex("32243A") : Ivory;
                 ui.Button(Modes[i], x, y, 450, 57, () => OpenMode(n), hot, 1);
@@ -102,9 +107,10 @@ namespace Cd.Duel
                 case 1: StartLocal(false); break;
                 case 2: StartLocal(true); break;
                 case 3: Connect(true, false); break;
-                case 4: StartLocal(true); ranked = true; break;
+                case 4: Show(Page.Rank); break;
                 case 5: storyIndex = 0; Show(Page.Story); break;
-                case 6: optionsBack = Page.Home; Show(Page.Options); break;
+                case 6: StartTutorial(); break;
+                case 7: optionsBack = Page.Home; Show(Page.Options); break;
             }
         }
         void Flip() { featured = 1 - featured; refresh = true; }
@@ -196,11 +202,11 @@ namespace Cd.Duel
         void Keys()
         {
             ui.Fill(0, 0, 1280, 720, Alpha(Ink, .94f)); ui.Header("按键与连招", "COMMAND LIST", "联机双方使用 1P 按键");
-            string[] rows = { "左右移动", "跳跃 / 下蹲", "格挡 / 突破", "刺拳 / 正踢", "重直拳 / 回旋踢", "脉冲" };
-            string[] a = { "A  D", "W  S", "H  E", "J  K", "U  I", "空格" }, b = { "←  →", "↑  ↓", "0   Enter", "1  2", "4  5", "3" };
+            string[] rows = { "左右移动", "跳跃 / 下蹲", "格挡 / 突破", "刺拳 / 正踢", "升龙 / 回旋踢", "脉冲", "爆气 / 大肥鱼终结技" };
+            string[] a = { "A  D", "W  S", "H  E", "J  K", "U  I", "空格", "L   O" }, b = { "←  →", "↑  ↓", "0   Enter", "1  2", "4  5", "3", "6   9" };
             ui.Label("动作", 92, 142, 163, 48, 25, Gold, Left, true);
             ui.Label("1P", 325, 142, 130, 48, 25, Cyan); ui.Label("本地 2P", 477, 142, 155, 48, 25, Coral);
-            for (int i = 0; i < rows.Length; i++)
+            for (int i = 0; i < rows.Length - (Online ? 1 : 0); i++)
             {
                 int y = 202 + i * 60;
                 ui.Fill(88, y, 540, 1, Alpha(Soft, .32f)); ui.Label(rows[i], 92, y, 216, 58, 22, Ivory, Left);
@@ -209,7 +215,8 @@ namespace Cd.Duel
             PanelBox(690, 133, 519, 460);
             ui.Label("推荐连招", 735, 168, 395, 54, 30, Gold, Left, true);
             ui.Label("J  →  J  →  U\nJ  →  K  →  I\nJ  →  J  →  K  →  I\nJ  →  K  →  U  →  空格", 735, 235, 439, 210, 29, Ivory, Left, true);
-            ui.Label("靠近后出招，每击松开再按。\n脉冲消耗 50 能量，满能量时按住突破键 3 秒。", 735, 445, 435, 108, 20, Soft, Left);
+            ui.Label(Online ? "靠近后出招，每击松开再按。\n脉冲消耗 50 能量，满能量时按住突破键 3 秒。" :
+                "本地    拳脚命中回蓝，格挡不回蓝。\n脉冲 20 蓝，爆气 50 蓝，持续 8 秒。\n满蓝按住突破键 3 秒，或用大肥鱼\n释放无量白饭，消耗全部蓝量。", 729, 432, 455, 139, 20, Soft, Left);
             ui.Footer("Esc   返回    /    本地对战可暂停，联机对战会继续计时。", Back);
         }
         void Story()

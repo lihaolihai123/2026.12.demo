@@ -63,7 +63,7 @@ namespace Cd.Combat.Tests
             game.Tick(new InputFrame { RoundhousePressed = true }, Guard);
             Until(21, Guard);
             Assert.AreEqual(4, Player.ComboHits);
-            Assert.AreEqual(201, game.Snapshot.Rival.Hp);
+            Assert.AreEqual(230.30, game.Snapshot.Rival.Hp, .001);
             Assert.AreEqual(0, Player.CancelFrames);
         }
 

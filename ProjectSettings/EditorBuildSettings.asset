@@ -26,6 +26,9 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/Scenes/RomanColosseum.unity
     guid: cd9804490446b1f41b9d7faf5c70a2bb
+  - enabled: 1
+    path: Assets/Scenes/AutumnGorge.unity
+    guid: d9f06aab07786d14aac15d6451bdad98
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
   m_UseUCBPForAssetBundles: 0

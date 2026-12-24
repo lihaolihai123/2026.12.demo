@@ -5,7 +5,7 @@ using UnityEngine.UI;
 namespace Cd.Duel
 {
     [RequireComponent(typeof(Canvas))]
-    public sealed class DuelHud : MonoBehaviour
+    public sealed partial class DuelHud : MonoBehaviour
     {
         [System.Serializable]
         public sealed class Side
@@ -25,6 +25,8 @@ namespace Cd.Duel
             internal CombatEventKind kind;
             internal int lastHp, lastEnergy, lastLevel;
             bool canFollow;
+            internal bool fish;
+            internal LocalMeter meter;
 
             internal void Clear()
             {
@@ -49,10 +51,11 @@ namespace Cd.Duel
                     ready.color = canFollow ? new Color32(255,211,80,255) :
                         value >= 50 || f.Level > 0 ? accent : Color.white;
                 }
-                life.Fill((float)f.Hp / (float)MatchRules.Default.InitialHp);
+                life.Fill((float)f.Hp / (float)(meter == null ? MatchRules.OnlineDuel : MatchRules.LocalDuel).InitialHp);
+                meter?.Refresh(f);
                 if (contactTime < .86f) trail.Fill(Mathf.MoveTowards(trail.amount, life.amount, dt * .48f));
                 defense.Fill((float)f.Defense / (float)MatchRules.Default.InitialDefense);
-                energy.Fill(value / 100f);
+                energy.Fill((float)f.Token / 100f);
                 ribbon.alpha = Mathf.Clamp01(streakTime * 5);
                 chain.alpha = count > 1 ? ribbon.alpha : 0;
             }
@@ -64,6 +67,7 @@ namespace Cd.Duel
         internal void SetFighter(bool isFirst, bool bigFish)
         {
             var side = isFirst ? left : right;
+            side.fish = bigFish;
             side.fighterName.text = bigFish ? "BIGFISH" : "CLOUDE";
             side.portrait.overrideSprite = bigFish ? bigFishPortrait : null;
         }
@@ -85,6 +89,12 @@ namespace Cd.Duel
             if(DuelMenu.Instance)
                 foreach(var label in GetComponentsInChildren<Text>(true))
                     if(label.name=="Shortcuts") label.text="Esc  暂停      /      F1  招式      /      R  重开";
+            EnsureFonts();
+        }
+
+        void EnsureFonts()
+        {
+            if (chinese) return;
             display = Font.CreateDynamicFontFromOSFont(new[]{"Impact","Arial Black","Arial"}, 64);
             chinese = Font.CreateDynamicFontFromOSFont(new[]{"Microsoft YaHei","SimHei","Noto Sans CJK SC","PingFang SC","Arial"}, 32);
             var fallback = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
@@ -98,8 +108,9 @@ namespace Cd.Duel
             if (chinese) Destroy(chinese);
         }
 
-        public void Begin(bool cpu, MatchSnapshot state)
+        public void Begin(bool cpu, MatchSnapshot state, bool local = false, DuelLessons lessons = null)
         {
+            if (local) SetupLocal(lessons);
             canvasRect = (RectTransform)transform;
             lastSecond = -1;
             introTime = 0;
@@ -125,7 +136,7 @@ namespace Cd.Duel
             attacker.move.text = e.Move switch
             {
                 MoveId.Normal => "刺拳", MoveId.Kick => "正踢", MoveId.Heavy => "重直拳",
-                MoveId.Roundhouse => "回旋踢", MoveId.Ultimate => "脉冲", _ => "交锋"
+                MoveId.Roundhouse => "回旋踢", MoveId.Ultimate => "脉冲", MoveId.Finisher => "无量白饭", _ => "交锋"
             };
             attacker.outcome.text = e.Kind == CombatEventKind.Hit ? "命中" :
                 e.Kind == CombatEventKind.Blocked ? "被格挡" : "破防";
@@ -150,6 +161,11 @@ namespace Cd.Duel
 
         void Effects(Camera camera, Side side, FighterSnapshot f)
         {
+            if (side.meter != null)
+            {
+                var feet = Project(camera,new Vector3((float)f.X,(float)f.Y,0));
+                side.meter.Aura(canvasRect,feet,canvasRect.rect.height*.8f/camera.orthographicSize,f.BurstTicks);
+            }
             bool charging = f.State == FighterStateType.Breakthrough;
             if (side.breakthrough.gameObject.activeSelf != charging) side.breakthrough.gameObject.SetActive(charging);
             if (charging)
@@ -209,13 +225,14 @@ namespace Cd.Duel
             right.Show(state.Rival, dt);
             Effects(camera, left, displayedPlayer);
             Effects(camera, right, state.Rival);
+            if (guide != null) ShowLesson(state);
             int sec = Mathf.CeilToInt((float)state.RemainingSeconds);
             if (sec != lastSecond)
             {
                 timer.text = (lastSecond = sec).ToString("00");
                 timer.color = sec <= 5 ? new Color32(255,99,62,255) : Color.white;
             }
-            if (finish > .5f && !victory.activeSelf)
+            if (guide == null && finish > .5f && !victory.activeSelf)
             {
                 result.text = state.RemainingFrames == 0 ? "TIME" : "K.O.";
                 bool final = state.Phase == MatchPhase.MatchEnded;

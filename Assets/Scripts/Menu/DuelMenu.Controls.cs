@@ -28,9 +28,19 @@ namespace Cd.Duel
             {
                 case Page.Title: if (enter || k.spaceKey.wasPressedThisFrame) Show(Page.Home); break;
                 case Page.Home:
+                    if (k.bKey.wasPressedThisFrame) { OpenLadder(); break; }
                     if (k.fKey.wasPressedThisFrame) Flip();
                     if (dy != 0) { menuIndex = (menuIndex + dy + Modes.Length) % Modes.Length; refresh = true; message = ""; }
                     if (enter) OpenMode(menuIndex);
+                    break;
+                case Page.Rank:
+                    if (dx != 0) { rankHero = 1 - rankHero; refresh = true; }
+                    if (k.bKey.wasPressedThisFrame) OpenLadder();
+                    else if (enter) JoinQueue();
+                    break;
+                case Page.Ladder:
+                    if (dx != 0) ShiftBoard(dx);
+                    if (k.rKey.wasPressedThisFrame) directory.Connect();
                     break;
                 case Page.Friends:
                     if (k.ctrlKey.isPressed && k.vKey.wasPressedThisFrame) PasteCode();
@@ -47,7 +57,7 @@ namespace Cd.Duel
                     else if (enter) Accept();
                     break;
                 case Page.Stage:
-                    if (dx != 0) ChooseMap((map + dx + 4) % 4); else if (enter) Back();
+                    if (dx != 0) ChooseMap((map + dx + MapCount) % MapCount, false); else if (enter) Back();
                     break;
                 case Page.Plaza:
                     if (enter) Sit();
@@ -61,7 +71,7 @@ namespace Cd.Duel
                     if (dy != 0) { int len = PauseLabels.Length; pauseIndex = (pauseIndex + dy + len) % len; refresh = true; }
                     if (enter) PauseAction(pauseIndex); break;
                 case Page.Keys: if (k.f1Key.wasPressedThisFrame) Back(); break;
-                case Page.Results: if ((enter || k.rKey.wasPressedThisFrame) && (!Online || room.Host)) Rematch(); break;
+                case Page.Results: if ((enter || k.rKey.wasPressedThisFrame) && (ranked || !Online || room.Host)) Rematch(); break;
                 case Page.Confirm: if (enter) Back(); break;
             }
         }

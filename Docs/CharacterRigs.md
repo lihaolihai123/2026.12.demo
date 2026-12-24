@@ -2,9 +2,9 @@
 
 ## 当前战斗模型
 
-六张对战地图使用 [BigFish07](../Assets/EFStudio/BigFish07.prefab) 和 [Cloude06](../Assets/EFStudio/Cloude06.prefab)。模型保留原始蒙皮、骨架、表情形态键和材质，保持导入时的 A 姿。两名角色均未挂载 Animator、Animation、动作控制器或衣物摆动脚本。EFHeadFrame 只读取头部朝向以更新面部光照。
+六张对战地图使用 [BigFish07](../Assets/EFStudio/BigFish07.prefab) 和 [Cloude07](../Assets/EFStudio/Cloude07.prefab)。两套预制体保留原始蒙皮、骨架、表情形态键和材质。编辑器里的预制体以 A 姿展示。开战后由 [FighterMotion](../Assets/Scripts/FighterMotion/FighterMotion.cs) 负责采样动作，每个角色实例各自持有骨架和过渡姿势。无需再挂 Animator 或衣物摆动组件。EFHeadFrame 读取头部朝向以更新面部光照。
 
-[CloudeView](../Assets/Scripts/Unity/CloudeView.cs) 生成角色时以蒙皮根骨所在高度对齐地面。两个模型的初始朝向为 -Z，对战时整体转向对手。移动、跳跃和击退只改变角色根物体的位置，判定和伤害由[对战程序](CloudeDuel.md#调试与扩展)计算。
+[CloudeView](../Assets/Scripts/Unity/CloudeView.cs) 生成角色时按各自的脚底偏移对齐地面，随后从战斗快照读取移动、跳跃和击退位置。两套动作分别来自[大肥鱼](BigFishMotion.md)和[克劳德 V7](CloudeMotion.md)。动画只更新显示，不会修改判定和伤害。
 
 ## 旧版预制体（保留供参考）
 

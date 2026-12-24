@@ -24,11 +24,11 @@ namespace Cd.Combat.Tests
             return game.Snapshot;
         }
 
-        [TestCase(MoveId.Normal, 24)]
-        [TestCase(MoveId.Heavy, 43)]
-        [TestCase(MoveId.Kick, 34)]
-        [TestCase(MoveId.Roundhouse, 56)]
-        [TestCase(MoveId.Ultimate, 65)]
+        [TestCase(MoveId.Normal, 17)]
+        [TestCase(MoveId.Heavy, 30)]
+        [TestCase(MoveId.Kick, 24)]
+        [TestCase(MoveId.Roundhouse, 39)]
+        [TestCase(MoveId.Ultimate, 46)]
         public void ActiveWindowHitsOnlyOnce(MoveId id, int damage)
         {
             var s = Strike.Get(id);
@@ -42,7 +42,7 @@ namespace Cd.Combat.Tests
 
         [Test] public void TradeAndRestart()
         {
-            Reset(24);
+            Reset(17);
             int results=0;
             game.EventRaised += e => { if(e.Kind==CombatEventKind.RoundEnded) ++results; };
             var s=Step(90,Jab,Jab);
@@ -50,7 +50,7 @@ namespace Cd.Combat.Tests
             Assert.AreEqual(1,results);
             Assert.AreEqual(11,s.Frame);
             game.StartRound();
-            Assert.AreEqual(24,game.Snapshot.Player.Hp);
+            Assert.AreEqual(17,game.Snapshot.Player.Hp);
         }
 
         [Test] public void GuardBreak()
@@ -73,7 +73,7 @@ namespace Cd.Combat.Tests
             Assert.Greater(s.Player.X,s.Rival.X);
             Assert.AreEqual(-1,s.Player.Facing);
             Step(50,new InputFrame{Left=true});
-            Assert.AreEqual(276,Step(12,Jab).Rival.Hp);
+            Assert.AreEqual(283,Step(12,Jab).Rival.Hp);
         }
 
         [Test] public void WhiffNoReward()
@@ -91,7 +91,7 @@ namespace Cd.Combat.Tests
             Assert.AreEqual(0,Step(179,hold).Player.Level);
             Assert.AreEqual(1,Step(1,hold).Player.Level);
             Assert.AreEqual(50,game.Snapshot.Player.Token);
-            Assert.AreEqual(271.2,Step(12,Jab).Rival.Hp,0.001);
+            Assert.AreEqual(279.6,Step(12,Jab).Rival.Hp,0.001);
         }
     }
 }

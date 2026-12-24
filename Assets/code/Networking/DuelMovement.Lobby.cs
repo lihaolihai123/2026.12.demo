@@ -55,6 +55,7 @@ namespace ArenaDemo.Networking
             var r = Room;
             bool host = sender == Runner.LocalPlayer;
             if (sender == PlayerRef.None) return;
+            if (lobby.Ranked && op != RoomOp.Loaded) return;
             if (lobby.Plaza && (op == RoomOp.Move || op == RoomOp.Greet))
             {
                 for (int i = 0; i < Visitors.Length; i++)
@@ -99,7 +100,7 @@ namespace ArenaDemo.Networking
                         if (host) r.P1 = value; else r.P2 = value;
                         r.Locked &= ~bit;
                         break;
-                    case RoomOp.Map when host && value >= 0 && value < 4 && r.Map != value:
+                    case RoomOp.Map when host && value >= 0 && value < Cd.Duel.DuelMenu.MapCount && r.Map != value:
                         r.Map = value;
                         r.Locked = 0;
                         r.Revision++;
@@ -164,7 +165,17 @@ namespace ArenaDemo.Networking
                 guest = Room.Guest;
                 if (guest != PlayerRef.None && !Runner.IsPlayerValid(guest)) guest = PlayerRef.None;
             }
-            if (guest != Room.Guest) { SetGuest(guest); return false; }
+            if (guest != Room.Guest)
+            {
+                if (lobby.Ranked && Room.Guest != PlayerRef.None && Room.Phase == RoomPhase.Fighting)
+                {
+                    // Preserve the final frame for settlement even if the guest closes immediately.
+                    lobby.OpponentConceded = true;
+                    return false;
+                }
+                SetGuest(guest);
+                return false;
+            }
             var r = Room;
             if (r.Phase == RoomPhase.Loading)
             {

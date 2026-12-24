@@ -2,7 +2,7 @@ namespace Cd.Combat
 {
     public enum MatchPhase { NotStarted, Playing, Paused, RoundEnded, MatchEnded }
     public enum FighterStateType { Idle, Move, Crouch, Jump, Guard, Attack, HitStun, Breakthrough, Dead }
-    public enum MoveId { None, Normal, SkillA, SkillB, SkillC, SkillD, Ultimate, Heavy, Kick, Roundhouse }
+    public enum MoveId { None, Normal, SkillA, SkillB, SkillC, SkillD, Ultimate, Heavy, Kick, Roundhouse, Finisher }
 
     /// <summary>脚底世界坐标，Z 固定为 0。Facing 为 +1 朝右、-1 朝左。</summary>
     public readonly struct FighterSnapshot
@@ -14,13 +14,23 @@ namespace Cd.Combat
         public readonly MoveId Move;
         public readonly int ActionFrame, Level;
         public readonly int ComboHits, CancelFrames;
+        // Pose timing derived from existing simulation state. Never sent as extra input.
+        public readonly int AttackIndex, StunTicks, GuardImpactFrame;
+        public readonly int BurstTicks, BurstCooldownTicks;
         public readonly double BreakthroughSeconds, SkillDCooldownSeconds, UltimateCooldownSeconds;
+
+        public FighterSnapshot WithPosition(double x, double y) =>
+            new FighterSnapshot(x, y, Facing, State, Hp, Defense, Token, Move, ActionFrame,
+                Level, BreakthroughSeconds, SkillDCooldownSeconds, UltimateCooldownSeconds,
+                Direction, ComboHits, CancelFrames, AttackIndex, StunTicks, GuardImpactFrame, BurstTicks, BurstCooldownTicks);
 
         public FighterSnapshot(double x, double y, int facing, FighterStateType state,
             double hp, double defense, double token, MoveId move = MoveId.None,
             int actionFrame = 0, int level = 0, double breakthroughSeconds = 0,
             double skillDCooldownSeconds = 0, double ultimateCooldownSeconds = 0, int direction = 0,
-            int comboHits = 0, int cancelFrames = 0)
+            int comboHits = 0, int cancelFrames = 0,
+            int attackIndex = 0, int stunTicks = 0, int guardImpactFrame = 0,
+            int burstTicks = 0, int burstCooldownTicks = 0)
         {
             X = x;
             Y = y;
@@ -34,6 +44,11 @@ namespace Cd.Combat
             Level = level;
             ComboHits = comboHits;
             CancelFrames = cancelFrames;
+            AttackIndex = attackIndex;
+            StunTicks = stunTicks;
+            GuardImpactFrame = guardImpactFrame;
+            BurstTicks = burstTicks;
+            BurstCooldownTicks = burstCooldownTicks;
             BreakthroughSeconds = breakthroughSeconds;
             SkillDCooldownSeconds = skillDCooldownSeconds;
             UltimateCooldownSeconds = ultimateCooldownSeconds;

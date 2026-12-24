@@ -26,6 +26,11 @@ namespace Cd.Combat
             _ => throw new ArgumentOutOfRangeException(nameof(move))
         };
 
+        // Scale the windup and recovery once on entry, keeping active frames and cancel windows intact.
+        internal LocalAttackTiming Accelerated() =>
+            new(Faster(Start), Faster(LinkStart), Faster(Recovery), Faster(MissRecovery));
+        static int Faster(int ticks) => (ticks * 100 + 57) / 115;
+
         internal int Sample(Strike strike, int tick, int first, int recovery)
         {
             if (tick < first) return 1 + tick * (strike.First - 1) / first;

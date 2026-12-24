@@ -22,10 +22,12 @@ namespace Cd.Duel
         DuelMusic music;
         [SerializeField] DuelSoundBank sounds;
         AudioSource preview;
-        static readonly string[] Scenes = { "CloudeDuel", "SunsetShrine", "CyberSakura", "RomanColosseum" };
-        static readonly string[] MapNames = { "霓虹街景", "神社庭院", "赛博竞技场", "罗马斗兽场" };
+        static readonly string[] Scenes = { "CloudeDuel", "SunsetShrine", "CyberSakura", "RomanColosseum", "AutumnGorge" };
+        static readonly string[] MapNames = { "霓虹街景", "神社庭院", "赛博竞技场", "罗马斗兽场", "秋日峡谷" };
+        internal static int MapCount => Scenes.Length;
+        internal bool Tutorial { get; private set; }
         static readonly string[] Names = { "克劳德", "大肥鱼" };
-        enum Page { Title, Home, Friends, Connecting, Plaza, Select, Stage, Standby, Battle, Pause, Results, Options, Keys, Confirm, Story }
+        enum Page { Title, Home, Friends, Connecting, Plaza, Select, Stage, Standby, Battle, Pause, Results, Options, Keys, Confirm, Story, Rank, Ladder, Queue }
         Page page, previous, optionsBack;
         MenuCanvas ui;
         DuelRoom room;
@@ -39,8 +41,6 @@ namespace Cd.Duel
         int map, seat, locked, menuIndex, pauseIndex, featured, storyIndex;
         int lastRevision;
         bool ranked;
-        int ratingBefore, ratingAfter;
-        const string PracticeKey = "Duel.PracticeRating";
         bool refresh, localLoad, loading, leaving, active, focusCode, wasConnected;
         float connectingSince, shownAt, loadProgress;
         string invite = "", message = "", stageName = "";
@@ -66,10 +66,17 @@ namespace Cd.Duel
             if (typing != null) typing.onTextInput -= TypeCode;
             if (Instance == this) Instance = null;
             if (room) room.Close();
+            directory?.Close();
             ui?.Dispose();
         }
         void Show(Page target, string hint = "")
         {
+            if (target == Page.Rank || target == Page.Ladder || (target == Page.Results && ranked))
+            {
+                directory ??= new RankDirectory();
+                directory.Connect();
+            }
+            else directory?.Close();
             page = target; refresh = true; message = hint; shownAt = Time.unscaledTime;
             focusCode = false;
             if (HasBattle) Battle.MenuBlocksInput = BlocksInput;
@@ -82,7 +89,15 @@ namespace Cd.Duel
         {
             WatchKeyboard();
             if (leaving) return;
-            if (room) SyncRoom();
+            UpdateRankPage();
+            if (leaving) return;
+            // A peer can leave while we are still viewing the final score.
+            if (!ranked || page != Page.Results)
+            {
+                if (room) SyncRoom();
+                else if (ranked) EndRankConnection("已与排位房间断开连接。");
+            }
+            if (leaving) return;
             var k = Keyboard.current;
             if (k != null && !refresh) HandleKeys(k);
             if (page == Page.Plaza && Table) UpdatePlaza(k);
@@ -92,25 +107,31 @@ namespace Cd.Duel
                 if (status) status.text = loadProgress < 1 ? "加载场地   " + Mathf.RoundToInt(loadProgress * 100) + "%" :
                     Online && snapshot.Loaded != 3 ? "等待对方加载完成" : "双方就绪  ·  即将开战";
             }
-            if (active && HasBattle && page == Page.Battle && Battle.State.Phase == MatchPhase.MatchEnded && Battle.Finish > .8f)
+            if (active && HasBattle && (page == Page.Battle || ranked && page != Page.Results) &&
+                Battle.State.Phase == MatchPhase.MatchEnded && Battle.Finish > .8f)
             {
-                if (ranked)
-                {
-                    ratingBefore = PlayerPrefs.GetInt(PracticeKey, 1000);
-                    ratingAfter = Mathf.Max(0, ratingBefore + (Battle.State.PlayerWins > Battle.State.RivalWins ? 20 : -20));
-                    PlayerPrefs.SetInt(PracticeKey, ratingAfter); PlayerPrefs.Save();
-                }
+                if (ranked) ResolveRank(Battle.State.PlayerWins > Battle.State.RivalWins == (seat == 0));
                 Show(Page.Results);
             }
-            if (Online && active && HasBattle && page == Page.Results && Battle.State.Phase == MatchPhase.Playing)
+            if (!ranked && Online && active && HasBattle && page == Page.Results && Battle.State.Phase == MatchPhase.Playing)
                 Show(Page.Battle);
             if (refresh) Render();
         }
 
         void StartLocal(bool cpu)
         {
-            ranked = false; Cpu = cpu; seat = locked = 0; map = Mathf.Clamp(map, 0, 3); Show(Page.Select);
+            ranked = false; Cpu = cpu; seat = locked = 0; map = Mathf.Clamp(map, 0, MapCount - 1); Show(Page.Select);
         }
+        void StartTutorial()
+        {
+            if (Online || HasBattle || loading || leaving) return;
+            Tutorial = Cpu = true;
+            ranked = false;
+            Picks[0] = 1; Picks[1] = 0;
+            map = Array.IndexOf(Scenes, "AutumnGorge");
+            StartLoad();
+        }
+        internal void FinishTutorial() => Leave(Page.Home, "新手教学已完成，可以开始对战了。");
         internal void ConfigureBattle(CloudeDuel duel)
         {
             Battle = duel; duel.MenuBlocksInput = true;
@@ -119,6 +140,7 @@ namespace Cd.Duel
         void EnterBattle()
         {
             if (!Battle || active) return;
+            if (ranked) { directory.Record.Begin(); directory.Save(); }
             active = true; menuCamera.enabled = false; Show(Page.Battle);
             Debug.Log("[RoomUI] battle " + stageName + " " + Names[Picks[0]] + " vs " + Names[Picks[1]]);
         }
@@ -166,11 +188,23 @@ namespace Cd.Duel
         }
         void OnFailed(string reason)
         {
+            if (ranked)
+            {
+                if (!leaving && page == Page.Queue && room && room.RetrySearch && Time.unscaledTime-connectingSince < 175)
+                {
+                    room.Close();
+                    FindRankRoom();
+                    return;
+                }
+                if (!leaving && page != Page.Results) EndRankConnection(reason);
+                return;
+            }
             if (!leaving) Leave(room && room.Plaza ? Page.Home : Page.Friends, reason);
         }
 
         void SyncRoom()
         {
+            if (ranked) { SyncRank(); return; }
             if (!Table || string.IsNullOrEmpty(room.Code))
             {
                 if (wasConnected || Time.unscaledTime - connectingSince > 75f)
@@ -237,7 +271,7 @@ namespace Cd.Duel
                 var sc = SceneManager.GetSceneByName(stageName);
                 if (sc.IsValid() && sc.isLoaded) yield return SceneManager.UnloadSceneAsync(sc);
             }
-            stageName = ""; Battle = null; OnlineBattle = false; leaving = false; locked = seat = 0;
+            stageName = ""; Battle = null; OnlineBattle = Tutorial = ranked = false; leaving = false; locked = seat = 0;
             if (keep && !Table) { if (room) room.Close(); room = null; to = Page.Home; hint = "房间已断开。"; }
             Show(to, hint);
         }
@@ -255,11 +289,13 @@ namespace Cd.Duel
         void ExitPrompt() { previous = page; Show(Page.Confirm); }
         void ReturnToSelect()
         {
+            if (ranked) { Leave(Page.Rank, rankReport); return; }
             if (Online) Table.Send(RoomOp.Return);
             else Leave(Page.Select);
         }
         void Rematch()
         {
+            if (ranked) { QueueAgain(); return; }
             if (Online) { if (room.Host) room.Session.RequestRematch(); }
             else { Battle.Restart(); Show(Page.Battle); }
         }
@@ -267,6 +303,8 @@ namespace Cd.Duel
         {
             switch (page)
             {
+                case Page.Queue: Leave(Page.Rank,"已取消匹配，积分不变。"); break;
+                case Page.Ladder: Show(Page.Rank); break;
                 case Page.Home: Show(Page.Title); break;
                 case Page.Title: break;
                 case Page.Connecting: Leave(room && room.Plaza ? Page.Home : Page.Friends); break;

@@ -9,7 +9,7 @@ namespace Cd.Combat.Tests
     public class MenuAssetTests
     {
         const string Menu = "Assets/Scenes/MainMenu.unity";
-        static readonly string[] Stages = { "CloudeDuel", "SunsetShrine", "CyberSakura", "RomanColosseum" };
+        static readonly string[] Stages = { "CloudeDuel", "SunsetShrine", "CyberSakura", "RomanColosseum", "AutumnGorge" };
 
         [Test]
         public void PhotonUsesMainlandChinaOnly()
@@ -56,7 +56,7 @@ namespace Cd.Combat.Tests
         }
 
         [Test]
-        public void PlayerLoadsMenuFirstAndCanReachAllFourArenas()
+        public void PlayerLoadsMenuFirstAndCanReachAllFiveArenas()
         {
             var scenes = EditorBuildSettings.scenes.Where(s => s.enabled).Select(s => s.path).ToArray();
             Assert.AreEqual(Menu, scenes.First());
@@ -65,7 +65,7 @@ namespace Cd.Combat.Tests
                 var path = $"Assets/Scenes/{stage}.unity";
                 CollectionAssert.Contains(scenes, path);
                 var dependencies = AssetDatabase.GetDependencies(path);
-                foreach (var prefab in new[] { "BigFish07", "Cloude06" })
+                foreach (var prefab in new[] { "BigFish07", "Cloude07" })
                     CollectionAssert.Contains(dependencies, $"Assets/EFStudio/{prefab}.prefab");
             }
         }

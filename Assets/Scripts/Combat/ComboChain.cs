@@ -15,7 +15,7 @@ namespace Cd.Combat
 
         // Jab and kick can branch. A heavy after JJ or KJ ends the string;
         // JK into heavy can still spend meter on the fourth hit.
-        bool Terminal => Hits >= MaxHits || last == MoveId.Roundhouse || last == MoveId.Ultimate ||
+        bool Terminal => Hits >= MaxHits || last == MoveId.Roundhouse || last == MoveId.Ultimate || last == MoveId.Finisher ||
             (Hits == 3 && last == MoveId.Heavy && previous == MoveId.Normal);
 
         bool Allows(MoveId next)
@@ -41,7 +41,7 @@ namespace Cd.Combat
         public int Window(int frame) => confirmedAt == 0 || Terminal ? 0 :
             System.Math.Max(0, CancelFrames - (frame - confirmedAt));
 
-        public MoveId Request(MoveId pressed, int frame, double energy)
+        public MoveId Request(MoveId pressed, int frame, double energy, int pulseCost)
         {
             if (confirmedAt == 0)
             {
@@ -56,7 +56,7 @@ namespace Cd.Combat
             if (elapsed > CancelFrames || Terminal) return MoveId.None;
             if (pressed == MoveId.None && confirmedAt - bufferedAt <= BufferFrames) pressed = buffered;
             buffered = MoveId.None;
-            if (!Allows(pressed) || (pressed == MoveId.Ultimate && energy < 50)) return MoveId.None;
+            if (!Allows(pressed) || (pressed == MoveId.Ultimate && energy < pulseCost)) return MoveId.None;
             confirmedAt = 0;
             return pressed;
         }

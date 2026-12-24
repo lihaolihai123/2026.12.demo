@@ -3,6 +3,9 @@
     "rootNamespace": "Cd.Combat.Tests",
     "references": [
         "Cd.Combat.Contracts",
+        "Cd.FighterMotion",
+        "BigFish.Motion",
+        "Cloude.Motion",
         "Cd.Combat",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"

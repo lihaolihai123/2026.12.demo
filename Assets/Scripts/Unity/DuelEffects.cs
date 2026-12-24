@@ -37,7 +37,7 @@ namespace Cd.Duel
         }
 
         static bool Heavy(MoveId move) =>
-            move == MoveId.Heavy || move == MoveId.Roundhouse || move == MoveId.Ultimate;
+            move == MoveId.Heavy || move == MoveId.Roundhouse || move == MoveId.Ultimate || move == MoveId.Finisher;
 
         public void Observe(MatchSnapshot state)
         {

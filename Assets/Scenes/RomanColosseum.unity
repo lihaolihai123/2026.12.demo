@@ -318,8 +318,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 4de9bb9a2baf42bc84050b8c75c62161, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  fighter: {fileID: 1260431356332831514, guid: 85133a04d8c719749a98226b17e774ea, type: 3}
+  fighter: {fileID: 2506033601841111256, guid: b127ccada9592df469933c4204fc161b, type: 3}
   bigFish: {fileID: 2666819462043913154, guid: e210fb431a99ff54a9c271e07c4edae7, type: 3}
+  riceFinisher: {fileID: 313961713082945279, guid: 4696147fb315c134990cd428de267413, type: 3}
   battleMusic: {fileID: 8300000, guid: 1c4b7f13f487ae2428e5b9d544a9f19f, type: 3}
   sounds: {fileID: 11400000, guid: 1ec3f6c4af851144b8a1c8ca2c0cc4f1, type: 2}
   p1BigFish: 1

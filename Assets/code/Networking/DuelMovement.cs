@@ -185,7 +185,8 @@ namespace ArenaDemo.Networking
                     Begin(guest, false);
                     return;
                 }
-                if (match.Snapshot.Phase == MatchPhase.MatchEnded && endTicks >= 30 && hostInput.Rematch)
+                if (match.Snapshot.Phase == MatchPhase.MatchEnded && endTicks >= 30 && hostInput.Rematch &&
+                    (!lobby || !lobby.Ranked))
                 {
                     Begin(guest, true);
                     return;

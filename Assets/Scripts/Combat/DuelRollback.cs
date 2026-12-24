@@ -30,9 +30,7 @@ namespace Cd.Combat
             double dx = f.X - last.X, dy = f.Y - last.Y;
             double x = last.X + Math.Clamp(dx, -.075 * ticks, .075 * ticks);
             double y = last.Y + Math.Clamp(dy, -.17 * ticks, .17 * ticks);
-            return new FighterSnapshot(x, y, f.Facing, f.State, f.Hp, f.Defense, f.Token,
-                f.Move, f.ActionFrame, f.Level, f.BreakthroughSeconds, f.SkillDCooldownSeconds,
-                f.UltimateCooldownSeconds, f.Direction, f.ComboHits, f.CancelFrames);
+            return f.WithPosition(x, y);
         }
     }
 

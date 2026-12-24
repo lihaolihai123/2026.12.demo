@@ -43,7 +43,12 @@ namespace Cd.Combat
             }
             return new FighterSnapshot(X, Y, Facing, State, HpUnits / 100.0, Defense, Token,
                 move, actionFrame, Level, Charge / (double)MatchRules.FramesPerSecond,
-                direction: Direction, comboHits: Combo.Hits, cancelFrames: Combo.Window(Frame));
+                direction: Direction, comboHits: Combo.Hits, cancelFrames: Combo.Window(Frame),
+                attackIndex: State == FighterStateType.Attack && (Flags & Linked) != 0
+                    ? System.Math.Max(1, Combo.Hits - ((Flags & Spent) != 0 ? 1 : 0)) : 0,
+                stunTicks: State == FighterStateType.HitStun ? Stun : 0,
+                guardImpactFrame: State == FighterStateType.Guard && Recovery > 0 && Frame >= 101 - Recovery
+                    ? 101 - Recovery : 0);
         }
     }
 }

@@ -13,6 +13,12 @@ namespace Cd.Combat
         double maxSeparation, arenaHalfWidth;
 
         public MatchSnapshot Snapshot { get; private set; }
+        // InfiniteRice is a 30 fps timeline. Freeze the round, skills and both fighters
+        // until the 378-frame shot ends. Resolve its single ground impact on frame 334.
+        public const int RiceImpactTick = 333 * 2, RiceDurationTicks = 378 * 2;
+        public int FinisherTick { get; private set; }
+        public bool PlayerCasting => FinisherTick > 0 && playerCast;
+        bool playerFish, rivalFish, playerCast, rivalCast;
         public event Action<CombatEvent> EventRaised;
 
         public DuelCheckpoint CaptureOnline()
@@ -55,11 +61,25 @@ namespace Cd.Combat
 
         public void StartMatch(MatchRules rules = null)
         {
+            playerFish = rivalFish = false;
             this.rules = rules ?? MatchRules.Default;
             arenaHalfWidth = this.rules.ArenaHalfWidth;
             maxSeparation = 2 * arenaHalfWidth;
             frame = round = playerWins = rivalWins = 0;
             BeginRound(0, 0);
+        }
+
+        public void StartLocalMatch(bool playerIsFish, bool rivalIsFish, bool continuePractice = false)
+        {
+            double earned = continuePractice ? Snapshot.Player.Token : 0;
+            StartMatch(MatchRules.LocalDuel);
+            playerFish = playerIsFish;
+            rivalFish = rivalIsFish;
+            if (continuePractice)
+            {
+                player.KeepPracticeEnergy(earned);
+                Publish(MatchPhase.Playing);
+            }
         }
 
         public void StartRound()
@@ -71,6 +91,7 @@ namespace Cd.Combat
 
         void BeginRound(int playerLevel, int rivalLevel)
         {
+            FinisherTick = 0;
             round++;
             remaining = rules.RoundFrames;
             playerLeft = true;
@@ -115,8 +136,39 @@ namespace Cd.Combat
             return false;
         }
 
+        bool TickRice(InputFrame a, InputFrame b)
+        {
+            if (FinisherTick == 0)
+            {
+                playerCast = playerFish && a.FinisherPressed && player.TryFinisher();
+                rivalCast = rivalFish && b.FinisherPressed && rival.TryFinisher();
+                if (!playerCast && !rivalCast) return false;
+                ClearBufferedAttacks();
+            }
+            frame++;
+            FinisherTick++;
+            if (FinisherTick == RiceImpactTick)
+            {
+                var hit = Strike.Get(MoveId.Finisher);
+                var first = playerCast ? Resolve(hit, player, rival, FighterId.Player, FighterId.Rival) : null;
+                var second = rivalCast ? Resolve(hit, rival, player, FighterId.Rival, FighterId.Player) : null;
+                Publish(MatchPhase.Playing);
+                Notify(first, second, null, null);
+            }
+            else if (FinisherTick >= RiceDurationTicks)
+            {
+                FinisherTick = 0;
+                if (player.Hp == 0 || rival.Hp == 0) EndRound();
+                else Publish(MatchPhase.Playing);
+            }
+            else Publish(MatchPhase.Playing);
+            return true;
+        }
+
         public void Tick(InputFrame playerInput, InputFrame rivalInput)
         {
+            if (rules != null && rules.LocalSkills && Snapshot.Phase == MatchPhase.Playing &&
+                TickRice(playerInput, rivalInput)) return;
             if (!AdvanceClock()) return;
             int levelA = player.Level, levelB = rival.Level;
             double x1 = player.X, x2 = rival.X;
@@ -165,7 +217,7 @@ namespace Cd.Combat
         {
             if (!hit.HasValue) return null;
             double before = target.Hp;
-            var kind = target.Receive(hit.Value, source.X <= target.X ? 1 : -1, source.Powered, source.DamagePercent);
+            var kind = target.Receive(hit.Value, source.X <= target.X ? 1 : -1, source.Strength, source.DamagePercent);
             int units = (int)Math.Round((before - target.Hp) * 100);
             var chain = source.Confirm(hit.Value, kind, units);
             return new CombatEvent(kind, frame, round, from, to, units / 100.0, hit.Value.Id,

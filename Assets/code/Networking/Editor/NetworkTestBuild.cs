@@ -57,7 +57,7 @@ namespace ArenaDemo.Networking.Editor
             {
                 scenes = new[] { "Assets/Scenes/MainMenu.unity", "Assets/Scenes/CloudeDuel.unity",
                     "Assets/Scenes/SunsetShrine.unity", "Assets/Scenes/CyberSakura.unity",
-                    "Assets/Scenes/RomanColosseum.unity" },
+                    "Assets/Scenes/RomanColosseum.unity", "Assets/Scenes/AutumnGorge.unity" },
                 locationPathName = "Builds/Adventure/Adventure.exe",
                 target = BuildTarget.StandaloneWindows64,
                 options = BuildOptions.None

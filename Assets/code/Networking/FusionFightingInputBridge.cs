@@ -148,7 +148,8 @@ namespace ArenaDemo.Networking
         public void OnDisconnectedFromServer(NetworkRunner r, NetDisconnectReason reason) { }
         public void OnConnectRequest(NetworkRunner r, NetworkRunnerCallbackArgs.ConnectRequest request, byte[] token) { }
         public void OnConnectFailed(NetworkRunner r, NetAddress remoteAddress, NetConnectFailedReason reason) { }
-        public void OnSessionListUpdated(NetworkRunner r, List<SessionInfo> sessionList) { }
+        internal event Action<List<SessionInfo>> SessionsChanged;
+        public void OnSessionListUpdated(NetworkRunner r, List<SessionInfo> sessionList) => SessionsChanged?.Invoke(sessionList);
         public void OnCustomAuthenticationResponse(NetworkRunner r, Dictionary<string, object> data) { }
         public void OnHostMigration(NetworkRunner r, HostMigrationToken hostMigrationToken) { }
         public void OnReliableDataReceived(NetworkRunner r, PlayerRef player, ReliableKey key, ReadOnlySpan<byte> data) { }

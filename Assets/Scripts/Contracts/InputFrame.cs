@@ -5,7 +5,7 @@ namespace Cd.Combat
     {
         public bool Left, Right, Crouch, Guard, Charge, BreakthroughHeld;
         public bool HeavyPressed, KickPressed, RoundhousePressed;
-        public bool JumpPressed, NormalPressed, SkillAPressed, SkillBPressed;
+        public bool JumpPressed, NormalPressed, BurstPressed, FinisherPressed;
         public bool ClearAttackBuffer;
         public bool SkillCPressed, SkillDPressed, UltimatePressed, BreakthroughPressed;
 

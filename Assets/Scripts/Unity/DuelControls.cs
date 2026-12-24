@@ -11,6 +11,10 @@ namespace Cd.Duel
         {
             SampleFirst(k,ref a);
             SampleSecond(k,ref b);
+            a.BurstPressed |= k.lKey.wasPressedThisFrame;
+            a.FinisherPressed |= k.oKey.wasPressedThisFrame;
+            b.BurstPressed |= k.digit6Key.wasPressedThisFrame || k.numpad6Key.wasPressedThisFrame;
+            b.FinisherPressed |= k.digit9Key.wasPressedThisFrame || k.numpad9Key.wasPressedThisFrame;
         }
 
         internal static void SampleFirst(Keyboard k, ref InputFrame a)
@@ -43,13 +47,13 @@ namespace Cd.Duel
             b.UltimatePressed |= k.digit3Key.wasPressedThisFrame || k.numpad3Key.wasPressedThisFrame;
         }
 
-        public static InputFrame Spar(MatchSnapshot s)
+        public static InputFrame Spar(MatchSnapshot s, bool fish = false)
         {
             var me=s.Rival;
             if (me.CancelFrames == 7)
             {
                 if (me.ComboHits >= 2 || me.Move == MoveId.Heavy)
-                    return me.Token >= 50 && s.RoundNumber > 1
+                    return me.Token >= MatchRules.LocalDuel.PulseCost && s.RoundNumber > 1
                         ? new InputFrame { UltimatePressed = true }
                         : new InputFrame { RoundhousePressed = true };
                 return me.Move == MoveId.Normal ? new InputFrame { KickPressed = true }
@@ -57,6 +61,9 @@ namespace Cd.Duel
             }
             double dx=s.Player.X-me.X;
             int cycle=s.Frame%210;
+            if (fish && me.Token >= 100) return new InputFrame { FinisherPressed = true };
+            if (me.Token >= 50 && me.BurstCooldownTicks == 0 && (!fish || s.RoundNumber > 1) && me.State != FighterStateType.Attack)
+                return new InputFrame { BurstPressed = true };
             if (cycle<25) return default;
             if (cycle>157) return new InputFrame {Guard=true};
             if (Math.Abs(dx)>1.08)
@@ -64,7 +71,7 @@ namespace Cd.Duel
             if (s.Frame%18!=0) return default;
             return (s.Frame/18%5) switch
             {
-                0 when me.Token>=50 => new InputFrame {UltimatePressed=true},
+                0 when me.Token>=MatchRules.LocalDuel.PulseCost && me.Token < 40 => new InputFrame {UltimatePressed=true},
                 1 => new InputFrame {NormalPressed=true},
                 2 => new InputFrame {HeavyPressed=true},
                 3 => new InputFrame {RoundhousePressed=true},

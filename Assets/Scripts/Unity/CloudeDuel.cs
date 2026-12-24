@@ -10,6 +10,10 @@ namespace Cd.Duel
     {
         [SerializeField] GameObject fighter;
         [SerializeField] GameObject bigFish;
+        [SerializeField] InfiniteRice.RiceFinisher riceFinisher;
+        RicePlayback rice;
+        DuelLessons lessons;
+        float lessonDelay;
         [SerializeField] AudioClip battleMusic;
         internal AudioClip BattleMusic => battleMusic;
         DuelMusic standaloneMusic;
@@ -84,6 +88,8 @@ namespace Cd.Duel
                 else SetNetworkStatus("等待双方加载");
                 return;
             }
+            rice = new RicePlayback(lens, hud, riceFinisher);
+            if (menu && menu.Tutorial) lessons = new DuelLessons();
             match.EventRaised+=OnCombat;
             Restart();
         }
@@ -93,12 +99,13 @@ namespace Cd.Duel
             bool fish = (!networkMovement || DuelMenu.Instance) && bigFish && (isFirst ? p1BigFish : p2BigFish);
             if (hud) hud.SetFighter(isFirst, fish);
             string slot = isFirst ? "P1" : "P2";
-            return new CloudeView(fish ? bigFish : fighter, slot + (fish ? " · BigFish" : " · Cloude"), gameObject.scene);
+            return new CloudeView(fish ? bigFish : fighter, slot + (fish ? " · BigFish" : " · Cloude"), gameObject.scene, fish);
         }
 
         void OnDestroy()
         {
             match.EventRaised-=OnCombat;
+            rice?.Close();
         }
 
         void ClearInput()
@@ -113,20 +120,26 @@ namespace Cd.Duel
             if(!focused) ClearInput();
         }
 
-        internal void Restart(bool nextRound = false)
+        internal void Restart(bool nextRound = false, bool continuePractice = false)
         {
+            rice?.Close();
+            lessonDelay = 0;
+            lessons?.Start(lessons.Step);
             ClearInput();
             stop=finish=shake=0;
             help=false;
             if (standaloneMusic) standaloneMusic.Play(battleMusic, .64f);
             effects.Reset();
+            one.ResetMotion();
+            two.ResetMotion();
             if (nextRound) match.StartRound();
             else
             {
                 for(int i=0;i<2;i++) Hits[i]=Damage[i]=Best[i]=0;
-                match.StartMatch(rules);
+                match.StartLocalMatch(p1BigFish && bigFish && riceFinisher, p2BigFish && bigFish && riceFinisher,
+                    lessons != null && continuePractice);
             }
-            if (hud) hud.Begin(cpu,State);
+            if (hud) hud.Begin(cpu,State, true, lessons);
             UpdateArenaBounds();
             Present(0);
         }
@@ -135,6 +148,7 @@ namespace Cd.Duel
         {
             if(e.Kind!=CombatEventKind.Hit && e.Kind!=CombatEventKind.Blocked &&
                e.Kind!=CombatEventKind.GuardBroken) return;
+            lessons?.Contact(e,State);
             bool guarded=e.Kind==CombatEventKind.Blocked;
             bool p1=e.Target==FighterId.Player;
             var target=p1?State.Player:State.Rival;
@@ -146,16 +160,52 @@ namespace Cd.Duel
                 var index=e.Source==FighterId.Player?0:1;
                 Damage[index]+=(int)System.Math.Round(e.Amount*100);
                 if(e.Kind==CombatEventKind.Hit) { Hits[index]++; Best[index]=Mathf.Max(Best[index],e.ComboHits); }
-                stop=Mathf.Max(stop,Strike.Get(e.Move).HitStopTicks(guarded)/(float)MatchRules.FramesPerSecond);
+                if (e.Move != MoveId.Finisher)
+                    stop=Mathf.Max(stop,Strike.Get(e.Move).HitStopTicks(guarded)/(float)MatchRules.FramesPerSecond);
             }
             shake=Mathf.Max(shake,guarded?.013f:e.ComboHits>=4?.072f:e.ComboHits==3?.055f:.043f);
             effects.Contact(e);
+        }
+
+        bool LessonInput(Keyboard k, float dt)
+        {
+            if (lessons == null || match.FinisherTick > 0) return false;
+            if (lessons.Complete && k != null && k.enterKey.wasPressedThisFrame)
+            {
+                DuelMenu.Instance.FinishTutorial();
+                return true;
+            }
+            bool back = k != null && k.backspaceKey.wasPressedThisFrame;
+            bool skip = k != null && k.tabKey.wasPressedThisFrame && lessons.Step < DuelLessons.Last;
+            bool next = lessons.Passed && !lessons.Complete && (lessonDelay += dt) >= 1.15f;
+            if (back || skip || next)
+            {
+                bool keep = !back && lessons.Step is 7 or 8;
+                bool continueBurst = next && lessons.Step == 8 && !State.IsRoundOver;
+                lessons.Start(lessons.Step + (back ? -1 : 1));
+                if (continueBurst)
+                {
+                    // Let the player earn the rest of the meter with their active buff.
+                    ClearInput();
+                    lessonDelay = 0;
+                }
+                else Restart(continuePractice:keep);
+                return true;
+            }
+            if (State.IsRoundOver && !lessons.Passed && finish >= 2f)
+            {
+                Restart(continuePractice:lessons.Step is 7 or 8 or 9);
+                return true;
+            }
+            return false;
         }
 
         void Update()
         {
             if (networkMovement || MenuBlocksInput) return;
             var k=Keyboard.current;
+            float dt=Mathf.Min(.1f,Time.deltaTime);
+            if (LessonInput(k,dt)) return;
             if(k!=null)
             {
                 if (!DuelMenu.Instance && bigFish && (k.f2Key.wasPressedThisFrame || k.f3Key.wasPressedThisFrame))
@@ -181,7 +231,7 @@ namespace Cd.Duel
                     Restart();
                     return;
                 }
-                if(!help && State.Phase==MatchPhase.RoundEnded && finish>.5f && k.nKey.wasPressedThisFrame)
+                if(lessons == null && !help && State.Phase==MatchPhase.RoundEnded && finish>.5f && k.nKey.wasPressedThisFrame)
                 {
                     Restart(nextRound:true);
                     return;
@@ -194,7 +244,7 @@ namespace Cd.Duel
                     if(help) match.Pause(); else match.Resume();
                     ClearInput();
                 }
-                if(!help && State.Phase==MatchPhase.Playing)
+                if(!help && State.Phase==MatchPhase.Playing && match.FinisherTick == 0 && lessons?.Passed != true)
                 {
                     InputFrame a=default,b=default;
                     DuelControls.Sample(k,ref a,ref b);
@@ -203,11 +253,10 @@ namespace Cd.Duel
                 }
             }
             if(help) return;
-            float dt=Mathf.Min(.1f,Time.deltaTime);
-            if (hud) hud.Advance(dt);
+            if (hud && match.FinisherTick == 0) hud.Advance(dt);
             UpdateArenaBounds();
             if(State.IsRoundOver) finish+=dt;
-            if(DuelMenu.Instance && State.Phase==MatchPhase.RoundEnded && finish>=3f)
+            if(lessons == null && DuelMenu.Instance && State.Phase==MatchPhase.RoundEnded && finish>=3f)
             {
                 Restart(nextRound:true);
                 return;
@@ -217,9 +266,16 @@ namespace Cd.Duel
             if(State.Phase==MatchPhase.Playing) accumulator+=dt-freeze;
             while(accumulator>=MatchRules.StepSeconds && stop<=0 && State.Phase==MatchPhase.Playing)
             {
-                match.Tick(first.Take(),cpu?DuelControls.Spar(State):second.Take());
+                var opponent = lessons != null ? lessons.Opponent(State) :
+                    cpu ? DuelControls.Spar(State,p2BigFish) : second.Take();
+                match.Tick(first.Take(),opponent);
+                if (match.FinisherTick != 0) first=second=default;
+                else lessons?.Observe(State);
                 accumulator-=MatchRules.StepSeconds;
             }
+            bool otherFish = match.PlayerCasting ? p2BigFish : p1BigFish;
+            rice.Sample(match.FinisherTick, otherFish ? bigFish : fighter, otherFish);
+            if (match.FinisherTick > 0) return;
             Present(dt);
         }
 
@@ -239,7 +295,7 @@ namespace Cd.Duel
 
         int lastPing = -1;
         internal void ShowNetworkFrame(DuelMovement.CombatFrame state, bool host, bool joined,
-            MatchSnapshot? predicted, int ping)
+            MatchSnapshot? predicted, int ping, float? hostTick, float? hostActionFrame)
         {
             networkState = state.View();
             Hits[0]=state.Hits1; Hits[1]=state.Hits2;
@@ -248,6 +304,8 @@ namespace Cd.Duel
             if (lastRoundKey != state.RoundKey)
             {
                 lastRoundKey = state.RoundKey;
+                one.ResetMotion();
+                two.ResetMotion();
                 effects.Reset();
                 lastFirstHit = lastSecondHit = 0;
                 shake = finish = 0;
@@ -279,7 +337,7 @@ namespace Cd.Duel
                 Mathf.Max(.1f, lens.aspect));
             float dt = Mathf.Min(.1f, Time.deltaTime);
             if (hud) hud.Advance(dt);
-            Present(dt, predicted);
+            Present(dt, predicted, hostTick, hostActionFrame);
             if (!hud) return;
             if (!joined) hud.intro.alpha = 0;
             if (networkState.IsRoundOver && hud.victory.activeSelf)
@@ -307,15 +365,16 @@ namespace Cd.Duel
             transform.position = position;
         }
 
-        void Present(float dt, MatchSnapshot? predicted = null)
+        void Present(float dt, MatchSnapshot? predicted = null, float? hostTick = null, float? hostActionFrame = null)
         {
             // Position, facing and swing cues follow prediction. HUD, score and contact effects
             // are driven exclusively by the confirmed frame in ShowNetworkFrame.
             var visual = predicted ?? State;
             effects.Observe(visual);
             var a=visual.Player; var b=visual.Rival;
-            one.Apply(a);
-            two.Apply(b);
+            one.Apply(a, hostTick ?? visual.Frame, visual.IsRoundOver, finish,
+                visual.RoundWinner == FighterId.Player, hostActionFrame);
+            two.Apply(b, visual.Frame, visual.IsRoundOver, finish, visual.RoundWinner == FighterId.Rival);
             ApplyCameraShake(dt);
             if (lens.orthographic)
             {
@@ -336,7 +395,7 @@ namespace Cd.Duel
                 lens.fieldOfView = 2f * Mathf.Atan2(lens.orthographicSize, depth) * Mathf.Rad2Deg;
             }
             stageData.SetVector("_Feet",new Vector4((float)a.X,(float)a.Y,(float)b.X,(float)b.Y));
-            stageData.SetVector("_RingStrength",new Vector4(1+a.Level,1+b.Level,0,0));
+            stageData.SetVector("_RingStrength",new Vector4(a.BurstTicks>0?3:1+a.Level,b.BurstTicks>0?3:1+b.Level,0,0));
             backdrop.SetPropertyBlock(stageData);
             if (hud) hud.Show(lens,State,dt,finish,a);
         }

@@ -31,6 +31,11 @@ namespace Cd.Duel
                 Face(i, i * 640, 83, 640, 345, absent);
                 string role = i == 0 ? "1P  ·  玩家一" : Cpu ? "2P  ·  电脑陪练" : "2P  ·  玩家二";
                 if (Online) role = (i == 0 ? "1P  ·  房主" : "2P  ·  挑战者") + (i == Seat ? "    /    你" : "");
+                if (ranked)
+                {
+                    var card = i == seat ? directory.Record.self : opponent;
+                    role = (i == seat ? "你    " : "对手    ") + card.Tag + "   ·   " + card.Title + "  " + card.points;
+                }
                 ui.Label(role, x, 327, 440, 37, 22, tint, align, true);
                 ui.Label(absent ? "等待好友" : Names[Picks[i]], x, 367, 440, 77, 57, Ivory, align, true);
                 ui.Fill(x, 450, 440, 2, tint);
@@ -48,7 +53,6 @@ namespace Cd.Duel
         {
             Versus(false);
             string info = Online ? (room.Plaza ? "空岛对战台" : room.Code + "    复制房间码") : "本地对战    /    三局两胜";
-            if (ranked) info = "排位模拟    /    本机积分  " + PlayerPrefs.GetInt(PracticeKey, 1000);
             ui.Header("角色选择", "CHARACTER SELECT", info);
             if (Online && !room.Plaza) ui.Hit("复制房间码", 740, 4, 505, 69, CopyCode);
             if (!Online || room.Host) ui.Hit("选择场地", 528, 361, 224, 150, () => Show(Page.Stage));
@@ -120,32 +124,35 @@ namespace Cd.Duel
             ui.Fade(0, 318, 1280, 351, Ink);
             ui.Header("场地选择", "STAGE SELECT", Online ? "房主选择    /    全员同步" : "本地对战    /    三局两胜");
             ui.Label(MapNames[map], 56, 370, 890, 94, 55, Ivory, Left, true);
-            for (int i = 0; i < 4; i++)
+            int width = (1168 - 20 * (MapCount - 1)) / MapCount;
+            int height = Mathf.RoundToInt(width * 9f / 16f);
+            for (int i = 0; i < MapCount; i++)
             {
-                int x = 56 + 296 * i, n = i;
-                ui.Art(maps[i], x, 472, 277, 152);
-                ui.Fade(x, 556, 277, 68, Ink);
-                ui.Label(MapNames[i], x, 570, 277, 49, 23, Ivory, Center, true);
-                ui.Frame(x, 472, 277, 152, i == map ? Gold : Soft, i == map ? 5 : 1);
-                ui.Hit(MapNames[i], x, 472, 277, 152, () => ChooseMap(n));
+                int x = 56 + (width+20) * i, n = i;
+                ui.Art(maps[i], x, 624-height, width, height);
+                ui.Fade(x, 546, width, 78, Ink);
+                ui.Label(MapNames[i], x, 570, width, 49, 23, i == map ? Gold : Ivory, Center, true);
+                ui.Frame(x, 624-height, width, height, i == map ? Gold : Soft, i == map ? 5 : 1);
+                ui.Hit(MapNames[i], x, 624-height, width, height, () => ChooseMap(n));
             }
             ui.Footer("点击场地切换    ·    更换地图会解除两名角色的锁定。", Back, "回到选角");
         }
-        void ChooseMap(int value)
+        void ChooseMap(int value, bool close = true)
         {
             if (value != map)
             {
                 if (Online) { if (room.Host) Table.Send(RoomOp.Map, value); }
                 else { map = value; locked = 0; }
             }
-            Show(Page.Select);
+            Show(close || Online ? Page.Select : Page.Stage);
         }
         void Standby()
         {
-            Versus(true); ui.Header("战前等待", "STANDBY", MapNames[map] + "    /    三局两胜");
+            Versus(true); ui.Header(ranked ? "排位对战" : "战前等待", "STANDBY", MapNames[map] + "    /    三局两胜");
             status = ui.Label("正在加载战斗资源", 267, 525, 746, 67, 32, Gold, Center, true);
             ui.Fill(410, 605, 460, 7, Panel); loadBar = ui.Fill(410, 605, 1, 7, Gold);
-            ui.Footer(Online ? "双方加载完成后同步开战。" : "正在准备场景与角色。", null);
+            ui.Footer(ranked ? $"你是 {seat+1}P    /    双方加载完成后同步开战。开战后退出计负。" :
+                Online ? "双方加载完成后同步开战。" : "正在准备场景与角色。", null);
         }
         string[] PauseLabels => Online ? new[] { "继续对战", "查看招式", "系统设置", "离开对战" } :
             new[] { "继续对战", "查看招式", "系统设置", "重新对战", "重选角色", "返回主菜单" };
@@ -174,7 +181,7 @@ namespace Cd.Duel
         void Results()
         {
             var s = Battle.State; bool p1 = s.PlayerWins > s.RivalWins;
-            ui.Header("对战结算", "MATCH RESULT", MapNames[map] + "    /    " + (Online ? room.Plaza ? "空岛对战" : "好友对战" : ranked ? "排位模拟" : Cpu ? "电脑陪练" : "本地双人"));
+            ui.Header("对战结算", "MATCH RESULT", MapNames[map] + "    /    " + (ranked ? "排位赛  ·  S1" : Online ? room.Plaza ? "空岛对战" : "好友对战" : Cpu ? "电脑陪练" : "本地双人"));
             for (int i = 0; i < 2; i++)
             {
                 int x = i == 0 ? 0 : 760; bool win = p1 == (i == 0);
@@ -185,7 +192,7 @@ namespace Cd.Duel
             ui.Label("FINAL SCORE", 520, 102, 240, 51, 20, Gold, Center, true);
             ui.Label(s.PlayerWins + " : " + s.RivalWins, 520, 142, 240, 105, 72, Ivory, Center, true);
             ui.Label("三局两胜", 520, 249, 240, 42, 22, Soft);
-            if (ranked) ui.Label("本机模拟积分     " + ratingBefore + "   →   " + ratingAfter, 342, 308, 596, 45, 24, Gold, Center, true);
+            if (ranked) ui.Label(rankReport, 200, 317, 880, 40, 23, Gold, Center, true);
             string[] labels = { "命中数", "造成伤害", "最高连击" };
             for (int i = 0; i < 3; i++)
             {
@@ -199,6 +206,14 @@ namespace Cd.Duel
                     ui.Fill(j == 0 ? 407 - w : 873, y + 21, w, 9, j == 0 ? Cyan : Coral);
                     ui.Label((stats[j] / (i == 1 ? 100f : 1f)).ToString("0.##"), j == 0 ? 420 : 741, y, 119, 49, 24, Ivory);
                 }
+            }
+            if (ranked)
+            {
+                ui.Button("继续匹配", 261, 564, 246, 60, Rematch, true);
+                ui.Button("排行榜", 517, 564, 246, 60, () => { boardPage = 0; Leave(Page.Ladder); });
+                ui.Button("返回排位", 773, 564, 246, 60, ReturnToSelect);
+                ui.Footer("三局两胜    /    积分已结算    ·    " + directory.Status, null);
+                return;
             }
             if (!Online || room.Host) ui.Button("再战一场", 261, 564, 246, 60, Rematch, true);
             else ui.Label("等待房主再战", 261, 564, 246, 60, 23, Soft);

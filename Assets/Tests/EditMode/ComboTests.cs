@@ -57,15 +57,16 @@ namespace Cd.Combat.Tests
             }
         }
 
-        [TestCase("JJU", 7450)]
-        [TestCase("JKI", 9210)]
-        [TestCase("KJU", 8450)]
-        [TestCase("JUI", 9975)]
-        [TestCase("JJKI", 9900)]
-        [TestCase("JKUP", 11875)]
-        [TestCase("KU", 7055)]
-        [TestCase("UI", 9060)]
-        [TestCase("JP", 7925)]
+        [TestCase("JJU", 5245)]
+        [TestCase("JKI", 6470)]
+        [TestCase("KJU", 5945)]
+        [TestCase("JUI", 6980)]
+        [TestCase("JJKI", 6970)]
+        [TestCase("JJKP", 7355)]
+        [TestCase("JKUP", 8370)]
+        [TestCase("KU", 4950)]
+        [TestCase("UI", 6315)]
+        [TestCase("JP", 5610)]
         public void FullWindowAndBothSides(string route, int hundredths)
         {
             foreach (var local in new[]{false,true})
@@ -115,7 +116,7 @@ namespace Cd.Combat.Tests
             Wait(20);
             Assert.AreEqual(2,hits.Count);
             Assert.AreEqual(1,hits[^1].ComboHits);
-            Assert.AreEqual(3400,hits[^1].ComboDamageUnits);
+            Assert.AreEqual(2400,hits[^1].ComboDamageUnits);
         }
 
         [Test]
@@ -180,9 +181,9 @@ namespace Cd.Combat.Tests
         [Test]
         public void KoUsesActualDamageAndNewRoundClearsCombo()
         {
-            Reset(hp:40);
+            Reset(hp:30);
             String("JJ");
-            Assert.AreEqual(4000,hits[^1].ComboDamageUnits);
+            Assert.AreEqual(3000,hits[^1].ComboDamageUnits);
             Assert.AreEqual(1,State.PlayerWins);
             game.StartRound();
             Assert.AreEqual(0,State.Player.ComboHits + State.Player.CancelFrames);
@@ -194,7 +195,87 @@ namespace Cd.Combat.Tests
             Reset(energy:100);
             for(int i=0;i<180;i++) game.Tick(new InputFrame {BreakthroughHeld=true},default);
             String("JJKI");
-            Assert.AreEqual(11880,hits[^1].ComboDamageUnits);
+            Assert.AreEqual(8364,hits[^1].ComboDamageUnits);
+        }
+
+        [TestCase(false, false)]
+        [TestCase(false, true)]
+        [TestCase(true, false)]
+        [TestCase(true, true)]
+        public void RepeatedFourHitRoutesRespectModeHealthAndBreakthrough(bool online, bool powered)
+        {
+            game.StartMatch(online ? MatchRules.OnlineDuel : MatchRules.LocalDuel);
+            void Approach()
+            {
+                for (int i = 0; i < 60; ++i) game.Tick(new InputFrame { Right = true });
+                hits.Clear();
+            }
+
+            if (powered)
+            {
+                // Earn the upgrade in round one so round two starts at full HP and normal meter.
+                for (int i = 0; i < (online ? 4 : 20); ++i)
+                {
+                    Approach();
+                    String("J");
+                    Wait(40);
+                }
+                for (int i = 0; i < 180; ++i) game.Tick(new InputFrame { BreakthroughHeld = true });
+                Wait(State.RemainingFrames);
+                game.StartRound();
+                Assert.AreEqual(1, State.Player.Level);
+            }
+
+            int maxHp = online ? 300 : 500;
+            Assert.AreEqual(maxHp, State.Rival.Hp);
+            double damage = online ? (powered ? 100.44 : 83.70) : (powered ? 56.4 : 47);
+            for (int set = 1; set <= (online ? 3 : 7); ++set)
+            {
+                Approach();
+                String("JKUP");
+                if (set == 3 && powered && online)
+                {
+                    Assert.AreEqual(29.04, hits[3].Amount, .001);
+                    Assert.AreEqual(0, State.Rival.Hp);
+                    Assert.AreEqual(MatchPhase.MatchEnded, State.Phase);
+                }
+                else
+                {
+                    Assert.AreEqual(maxHp - set * damage, State.Rival.Hp, .001);
+                    Assert.AreEqual(MatchPhase.Playing, State.Phase);
+                    Wait(50);
+                }
+            }
+        }
+
+        [TestCase("JJKI", 6060)]
+        [TestCase("JJKP", 6225)]
+        [TestCase("JKUP", 7050)]
+        public void SevenCompleteLocalStringsSurviveStackedBurstAndBreakthrough(string route, int hundredths)
+        {
+            // Start at the wall with full meter to test the worst case without prior HP loss.
+            game.StartMatch(new MatchRules(2.45, 3.25, 3.25, .76, 2.55, initialHp: 500,
+                initialToken: 100, localSkills: true));
+            for (int i = 0; i < 180; ++i) game.Tick(new InputFrame { BreakthroughHeld = true });
+            game.Tick(new InputFrame { BurstPressed = true });
+            Assert.AreEqual(1, State.Player.Level);
+            for (int set = 1; set <= 7; ++set)
+            {
+                hits.Clear();
+                String(route);
+                Assert.Greater(State.Player.BurstTicks, 0);
+                Assert.AreEqual(hundredths, hits[3].ComboDamageUnits);
+                Assert.AreEqual(500 - set * hundredths / 100.0, State.Rival.Hp, .001);
+                Assert.AreEqual(MatchPhase.Playing, State.Phase);
+                Wait(40);
+            }
+            if (route == "JKUP")
+            {
+                Assert.AreEqual(6.5, State.Rival.Hp, .001);
+                hits.Clear();
+                String("J");
+                Assert.AreEqual(MatchPhase.RoundEnded, State.Phase);
+            }
         }
     }
 }

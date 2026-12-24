@@ -7,18 +7,16 @@ namespace Cd.Duel
     internal sealed class CloudeView
     {
         readonly Transform root;
+        readonly FighterMotion motion;
 
-        public CloudeView(GameObject prefab, string playerName, Scene scene)
+        public CloudeView(GameObject prefab, string playerName, Scene scene, bool fish)
         {
             root = new GameObject(playerName).transform;
             if (root.gameObject.scene != scene)
                 SceneManager.MoveGameObjectToScene(root.gameObject, scene);
 
             var model = Object.Instantiate(prefab, root);
-            // Both EFStudio rigs place their skin root at sole height. BigFish07's
-            // soles sit 3.34 cm below its prefab origin. Align the model only once.
-            var ground = model.GetComponentInChildren<SkinnedMeshRenderer>().rootBone;
-            model.transform.localPosition -= Vector3.up * root.InverseTransformPoint(ground.position).y;
+            motion = new FighterMotion(model.transform, fish);
         }
 
         public void Dispose()
@@ -27,13 +25,12 @@ namespace Cd.Duel
             Object.Destroy(root.gameObject);
         }
 
-        public void Apply(FighterSnapshot fighter)
+        public void ResetMotion() => motion.Reset();
+
+        public void Apply(FighterSnapshot fighter, float tick, bool ended, float finish, bool won, float? actionFrame = null)
         {
-            // Both models face -Z at rest. Keep the same five-degree turn toward
-            // the camera and leave every bone and blend shape in its authored A-pose.
-            root.SetPositionAndRotation(
-                new Vector3((float)fighter.X, (float)fighter.Y, 0),
-                Quaternion.Euler(0, -85f * fighter.Facing, 0));
+            root.position = new Vector3((float)fighter.X, (float)fighter.Y, 0);
+            motion.Apply(fighter, tick, ended, finish, won, actionFrame ?? fighter.ActionFrame);
         }
     }
 }

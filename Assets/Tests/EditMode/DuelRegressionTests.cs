@@ -145,7 +145,7 @@ namespace Cd.Combat.Tests
             match.StartMatch();
             Step(120, Right, Left);
             Step(11, Jab);
-            Assert.AreEqual(276, State.Rival.Hp);
+            Assert.AreEqual(283, State.Rival.Hp);
         }
 
         [Test]
@@ -158,7 +158,7 @@ namespace Cd.Combat.Tests
             Step(20, Right);
             Step(45, Kick, Guard);
             Step(State.RemainingFrames);
-            Assert.AreEqual(254.96, State.Player.Hp);
+            Assert.AreEqual(268.56, State.Player.Hp);
             Assert.AreEqual(State.Player.Hp, State.Rival.Hp);
             Assert.AreEqual(FighterId.None, State.RoundWinner);
             Assert.AreEqual(0, State.PlayerWins + State.RivalWins);
@@ -167,14 +167,15 @@ namespace Cd.Combat.Tests
         [Test]
         public void ExactlyLethalChipDamageEndsRound()
         {
-            var pulse = new InputFrame { UltimatePressed = true };
-            foreach (var attack in new[] { pulse, Roundhouse, Roundhouse, Heavy, Kick, Kick })
+            // 5 x 39 + 4 x 24 leaves exactly 9 HP for 150 points of guarded damage.
+            foreach (var attack in new[] { Roundhouse, Roundhouse, Roundhouse, Roundhouse, Roundhouse,
+                                           Kick, Kick, Kick, Kick })
             {
                 Step(70, attack);
                 Step(150, Right, Left);
             }
-            Assert.AreEqual(12, State.Rival.Hp);
-            foreach (var attack in new[] { Roundhouse, Heavy, Heavy, Kick, Jab })
+            Assert.AreEqual(9, State.Rival.Hp);
+            foreach (var attack in new[] { Roundhouse, Roundhouse, Kick, Kick, Kick })
             {
                 Step(70, attack, Guard);
                 Step(150, Right, Left);
@@ -195,7 +196,7 @@ namespace Cd.Combat.Tests
             Assert.AreNotEqual(FighterStateType.Guard, State.Rival.State);
             double hp = State.Rival.Hp;
             Step(11, Jab, Guard);
-            Assert.AreEqual(24, hp - State.Rival.Hp, 1e-9);
+            Assert.AreEqual(17, hp - State.Rival.Hp, 1e-9);
             Step(35, default, Guard);
             Assert.Greater(State.Rival.Defense, 0);
             Assert.AreEqual(FighterStateType.Guard, State.Rival.State);
@@ -209,7 +210,7 @@ namespace Cd.Combat.Tests
             Assert.Greater(State.Player.X, State.Rival.X);
             Step(14, default, Jab);
             Assert.AreEqual(1, State.Rival.Facing);
-            Assert.AreEqual(276, State.Player.Hp);
+            Assert.AreEqual(283, State.Player.Hp);
         }
 
         [Test]
@@ -238,7 +239,7 @@ namespace Cd.Combat.Tests
         [Test]
         public void MatchCarriesOnlyCompletedUpgradeAndResetsOnRematch()
         {
-            var rules = new MatchRules(-.38, .38, initialHp: 24, initialToken: 100);
+            var rules = new MatchRules(-.38, .38, initialHp: 17, initialToken: 100);
             match.StartMatch(rules);
             Step(180, Charge);
             Step(11, Jab, Charge);
@@ -248,7 +249,7 @@ namespace Cd.Combat.Tests
             Assert.AreEqual(1, State.Player.Level);
             Assert.AreEqual(0, State.Rival.BreakthroughSeconds);
             Assert.AreEqual(100, State.Player.Token);
-            Assert.AreEqual(24, State.Rival.Hp);
+            Assert.AreEqual(17, State.Rival.Hp);
             Step(11, default, Jab);
             Assert.AreEqual(1, State.RivalWins);
             match.StartRound();

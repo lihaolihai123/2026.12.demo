@@ -8,12 +8,12 @@ namespace Cd.Combat.Tests
 {
     public class FighterAssetTests
     {
-        const string Cloude = "Assets/EFStudio/Cloude06.prefab";
+        const string Cloude = "Assets/EFStudio/Cloude07.prefab";
         const string BigFish = "Assets/EFStudio/BigFish07.prefab";
 
         [TestCase(Cloude, 24, 43)]
         [TestCase(BigFish, 1, 16)]
-        public void FighterPreservesSkinAndRestPoseWithoutAnimation(string path, int meshes, int shapes)
+        public void FighterStartsFromUnmodifiedBindPose(string path, int meshes, int shapes)
         {
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path);
             Assert.IsNotNull(prefab);
@@ -54,7 +54,7 @@ namespace Cd.Combat.Tests
         [TestCase("RomanColosseum")]
         [TestCase("AutumnCableway")]
         [TestCase("AutumnGorge")]
-        public void ArenaUsesBothStaticFighters(string name)
+        public void ArenaUsesBothMotionRigs(string name)
         {
             var scene = EditorSceneManager.OpenPreviewScene($"Assets/Scenes/{name}.unity");
             try
@@ -64,6 +64,8 @@ namespace Cd.Combat.Tests
                 using var data = new SerializedObject(duel);
                 Assert.AreEqual(Cloude, AssetDatabase.GetAssetPath(data.FindProperty("fighter").objectReferenceValue));
                 Assert.AreEqual(BigFish, AssetDatabase.GetAssetPath(data.FindProperty("bigFish").objectReferenceValue));
+                Assert.AreEqual("Assets/Finishers/InfiniteRice/InfiniteRice.prefab",
+                    AssetDatabase.GetAssetPath(data.FindProperty("riceFinisher").objectReferenceValue));
             }
             finally { EditorSceneManager.ClosePreviewScene(scene); }
         }

@@ -79,10 +79,10 @@ namespace InfiniteRice
         void Calibrate(){
             var saved=actor.position;
             actor.position=V.up*.0306f;
+            BindSeatedLegs();
             KeyPose(1);
             for(int i=0;i<2;i++){
                 string s=i==0?".L":".R";
-                legs[i,0]=rig["足"+s];legs[i,1]=rig["ひざ"+s];legs[i,2]=rig["足首"+s];
                 flat[i]=legs[i,2].rotation;
                 blades[i,0]=rig["tail_a"+s+".001"];blades[i,1]=rig["tail_a"+s+".002"];
             }
@@ -107,11 +107,6 @@ namespace InfiniteRice
                         float move=Pulse(n-j*.64f,496,4.3f)-.41f*Pulse(n-j*.64f,503,3.1f);
                         var link=links[j];
                         link.rotation=Q.AngleAxis(move*(j==1?7:j==3?-13:j==4?6:0),V.forward)*link.rotation;
-                    }
-                    for(int j=0;j<2;j++){
-                        float weight=Pulse(n-j*1.8f,500,4)-.36f*Pulse(n-j,506,2.5f);
-                        legs[j,0].rotation=Q.AngleAxis((-6.5f+1.5f*weight)*(1-Blend(509,519,n)),V.right)*legs[j,0].rotation;
-                        legs[j,2].rotation=Q.AngleAxis(-14*weight,V.right)*legs[j,2].rotation;
                     }
                 }
                 return;

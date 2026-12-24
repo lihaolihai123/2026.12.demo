@@ -183,6 +183,7 @@ namespace InfiniteRice
             var fluid=Own(new Mesh{name="Foam • sampled wakes"});
             Show("潮涌 · procedural FX",fluid,veil,root,false);
             foam=new Brine(fluid,Lens.transform);
+            PrepareFoley();
         }
         public void SeekFrame(float oneBased)=>Seek((oneBased-1)/30);
         public void Seek(float seconds){
@@ -268,7 +269,7 @@ namespace InfiniteRice
             void Drop(UnityEngine.Object o){if(!o)return;if(Application.isPlaying)Destroy(o);else DestroyImmediate(o);}
             if(root){root.gameObject.SetActive(false);Drop(root.gameObject);}
             foreach(var o in pool)Drop(o);
-            pool.Clear();paints.Clear();root=null;Lens=null;rig=null;foam=null;paving=null;
+            pool.Clear();paints.Clear();ears=null;root=null;Lens=null;rig=null;foam=null;paving=null;
         }
         void OnDisable()=>Release();
     }

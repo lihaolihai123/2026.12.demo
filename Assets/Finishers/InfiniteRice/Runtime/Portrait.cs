@@ -119,12 +119,7 @@ namespace InfiniteRice
                 return;
             }
             float seated=1-Ease(253,257,f);
-            float sway=Sin((f-245)*.51f);
-            for(int i=0;i<2;i++){
-                var thigh=legs[i,0];var ankle=legs[i,2];
-                thigh.rotation=Q.Euler((-10+(i==0?7:-9)*sway)*seated,0,0)*thigh.rotation;
-                ankle.rotation=Q.Euler(8*Sin(f*.51f-i)*seated,0,0)*ankle.rotation;
-            }
+            SeatFeet(f);
             for(int i=2;i<7;i++){
                 var t=links[i];
                 t.rotation=Q.Euler(0,4*Cos(f*.57f-i*.72f)*seated,7*Sin(f*.63f-i*.72f)*seated)*t.rotation;
@@ -215,7 +210,7 @@ namespace InfiniteRice
                     var digit=fingers[1,j,k];
                     V bone=fingers[1,j,k+1].position-digit.position;
                     V curl=axis*Cos(flex*Deg2Rad)+palm*Sin(flex*Deg2Rad);
-                    float inward=j==0?-.008f:Lerp(.072f*j+.044f*(j-1),.028f*j,close);
+                    float inward=j==0?-.008f:Lerp(.072f*j+.044f*(j-1),.023f+.096f*(j-1),close);
                     if(j==3)inward+=.105f*(1-Ease(273.6f,276.7f,f));
                     var bend=Q.FromToRotation(bone,curl+radial*inward);
                     digit.rotation=Q.Slerp(Q.identity,bend,drive)*digit.rotation;
@@ -225,7 +220,7 @@ namespace InfiniteRice
                 if(key>=0){
                     var distal=fingers[1,j,2];
                     var straight=distal.parent.rotation*bones[key].q;
-                    float dip=Lerp(5+j*1.4f,j==0?4:32,close);
+                    float dip=Lerp(5+j*1.4f,j==0?4:42,close);
                     distal.rotation=Q.Slerp(distal.rotation,Q.AngleAxis(-dip,radial)*straight,drive);
                 }
             }
@@ -233,8 +228,10 @@ namespace InfiniteRice
             var tipJoint=fingers[1,0,2];
             tipJoint.rotation=Q.AngleAxis(-22*hookTip,radial)*tipJoint.rotation;
             var thumb=fingers[1,4,0];
+            float openThumb=Ease(273.6f,276.6f,f);
             V tuck=V.Lerp(fingers[1,0,1].position+palm*.015f,
-                fingers[1,1,0].position+palm*.042f,close);
+                fingers[1,1,0].position+radial*Lerp(.027f,.036f,openThumb)
+                +palm*Lerp(.035f,.024f,openThumb),close);
             var hook=Q.FromToRotation(fingers[1,4,2].position-thumb.position,tuck-thumb.position);
             thumb.rotation=Q.Slerp(Q.identity,hook,.91f*drive)*thumb.rotation;
 
@@ -261,57 +258,60 @@ namespace InfiniteRice
                 TasteHand(f);
                 return;
             }
-            // Retain the original point solver and its wrist target. Cross-fade
-            // into that solution only after the index starts to straighten.
+            // Keep the index independent of the three folded fingers. Add
+            // pressure as the arm extends, then let the grip settle on the hold.
             var hand=limbs[1,2];
-            float lift=Ease(250,255,f);
-            float fold=Ease(266.4f,272.2f,f);
             float show=Ease(272.4f,276.9f,f);
             float reach=Ease(276,279.1f,f);
             float point=Ease(278.9f,282.15f,f);
             float ease=Ease(282.1f,289,f);
-            float pull=Ease(261.6f,265,f);
-            FingerPose(265,lift);
-            FingerPose(286,fold);
-
+            float press=Ease(278.4f,282.3f,f)-.20f*Ease(282.3f,286.2f,f);
+            FingerPose(286,1);
             V across=fingers[1,0,0].position-fingers[1,3,0].position;
-            V along=fingers[1,0,2].position-fingers[1,0,0].position;
-            var palm=V.Cross(along,across).normalized;
+            V axis=(fingers[1,1,0].position-hand.position).normalized;
+            V palm=V.Cross(axis,across).normalized;
+            V radial=V.Cross(palm,axis);
+            var index=fingers[1,0,0];
+            index.rotation=Q.AngleAxis(-6*point,radial)*index.rotation;
             for(int j=1;j<4;j++){
+                float squeeze=Ease(278.4f+.11f*j,282.3f+.09f*j,f)-.42f*Ease(282.3f,286.2f,f);
+                float inward=j==1?.013f:j==2?.135f:.306f;
                 for(int k=0;k<2;k++){
                     var pivot=fingers[1,j,k];
-                    V axis=fingers[1,j,k+1].position-pivot.position;
-                    V aim=(fingers[1,0,k+1].position-fingers[1,0,k].position).normalized;
-                    aim+=palm*(.075f*j+.095f*k)+across.normalized*(.064f*j);
-                    var align=Q.FromToRotation(axis,aim);
-                    var bend=Q.AngleAxis(-(k==0?21:12),across);
-                    pivot.rotation=Q.Slerp(Q.identity,Q.Slerp(align,bend,fold),lift)*pivot.rotation;
+                    V bone=fingers[1,j,k+1].position-pivot.position;
+                    float flex=(k==0?65+3*j+9*squeeze:148+3*j+11*squeeze)*Deg2Rad;
+                    V aim=axis*Cos(flex)+palm*Sin(flex)+radial*inward;
+                    pivot.rotation=Q.FromToRotation(bone,aim)*pivot.rotation;
                 }
+                int key=digitKeys[j,2];
+                if(key<0)continue;
+                var distal=fingers[1,j,2];
+                float dip=47+2*j+5*squeeze;
+                distal.rotation=Q.AngleAxis(-dip,radial)*distal.parent.rotation*bones[key].q;
             }
+            // Open the thumb alongside the index on the reveal. Oppose it
+            // against the curled middle finger only during the forward thrust.
             var thumb=fingers[1,4,0];
-            V tuck=V.Lerp(fingers[1,0,1].position+palm*.011f,
-                fingers[1,1,0].position+palm*.038f,fold);
+            V tuck=fingers[1,1,0].position+radial*Lerp(.036f,.014f,press)
+                +palm*Lerp(.024f,.053f,press);
             Q curl=Q.FromToRotation(fingers[1,4,2].position-thumb.position,tuck-thumb.position);
-            thumb.rotation=Q.Slerp(Q.identity,curl,.86f*lift)*thumb.rotation;
+            thumb.rotation=Q.Slerp(Q.identity,curl,.93f)*thumb.rotation;
 
-            V grain=V.Lerp(CheekPoint,MouthPoint+V.back*.004f,pull)+V.back*.015f*Sin(PI*pull);
-            grain+=new V(-.037f,-.061f,-.076f)*(1-Ease(253,260.5f,f));
             V retreat=MouthPoint+new V(-.078f,-.059f,-.043f);
             V up=new V(-.105f+.066f*reach,1.574f+.065f*reach,-.117f-.098f*reach);
-            V down=new V(-.008f,1.422f+.007f*ease,-.549f+.042f*ease);
+            V down=new V(-.008f,1.437f+.004f*ease,-.549f+.030f*ease);
             V tip=V.Lerp(V.Lerp(retreat,up,show),down,point);
             tip.y+=.022f*Sin(PI*point);
             tip.z-=.075f*Sin(PI*point);
 
-            var feed=Q.LookRotation(new V(.56f,.58f,.61f),new V(-.68f,.75f,-.16f));
             var pinch=Q.LookRotation(new V(.65f,.55f,.37f),new V(.37f,.01f,-.89f));
             var raised=Q.LookRotation(new V(.056f,1,-.035f),V.right);
-            var push=Q.LookRotation(new V(-.018f,.16f,-1),V.right);
+            var push=Q.LookRotation(new V(-.018f,.21f,-1),new V(1,.11f,0));
             var gesture=Q.Slerp(Q.Slerp(pinch,raised,show),push,point);
-            var aimHand=Q.Slerp(feed,gesture,fold);
-            var q=aimHand*Q.Inverse(Q.LookRotation(along,across));
-            V goal=V.Lerp(grain-q*(GrainOnTip-hand.position),tip-q*(Tip-hand.position),fold);
-            Reach(1,goal,q*hand.rotation,new V(-.34f,-1,.17f),lift);
+            V along=fingers[1,0,2].position-index.position;
+            var q=gesture*Q.Inverse(Q.LookRotation(along,across));
+            V goal=tip-q*(Tip-hand.position);
+            Reach(1,goal,q*hand.rotation,new V(-.34f,-1,.17f));
             if(f<277)TasteHand(f);else DressWrist(f);
         }
         // Split the palm roll over the skinned forearm. Preserve the solved
@@ -320,7 +320,7 @@ namespace InfiniteRice
             {246,0},{247,-12},{248,-39},{249,-58},{250,-77},{251.6f,-100},
             {255,-122},{260,-125},{265,-123},{268,-116},{271,-98},{273,-89},
             {274,-65},{275,-26},{276,17},{277,50},
-            {279,48},{281,28},{284,44},{289,53}
+            {279,48},{281,32},{282.45f,29},{284.7f,47},{286.5f,51},{289,50}
         };
         void DressWrist(float f){
             float roll=Curve(SleeveRoll,f);

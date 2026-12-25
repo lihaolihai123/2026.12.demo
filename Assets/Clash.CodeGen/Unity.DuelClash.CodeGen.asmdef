@@ -1,0 +1,8 @@
+{
+    "name": "Unity.DuelClash.CodeGen",
+    "rootNamespace": "Cd.Duel.CodeGen",
+    "includePlatforms": ["Editor"],
+    "overrideReferences": true,
+    "precompiledReferences": ["Mono.Cecil.dll"],
+    "autoReferenced": false
+}

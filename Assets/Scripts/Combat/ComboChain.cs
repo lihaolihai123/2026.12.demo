@@ -19,12 +19,14 @@ namespace Cd.Combat
             last is MoveId.Hammer or MoveId.Sweep or MoveId.AirKick ||
             (Hits == 3 && last == MoveId.Heavy && previous == MoveId.Normal);
 
-        bool Allows(MoveId next)
+        bool Allows(MoveId next, bool extended)
         {
             if (Terminal || next == MoveId.None) return false;
             if (last == MoveId.AirPunch) return next == MoveId.AirKick;
             if (last is MoveId.BodyRush or MoveId.Lunge or MoveId.Elbow or MoveId.ShinTap)
                 return next is MoveId.Heavy or MoveId.Roundhouse;
+            if (extended && Hits >= 2 && previous == MoveId.Normal && last == MoveId.Normal &&
+                next is MoveId.Normal or MoveId.Kick or MoveId.Roundhouse) return true;
             if (next == MoveId.Ultimate) return true;
             if (next == MoveId.Roundhouse) return Hits < 3 || last == MoveId.Kick;
             if (Hits >= 3 || last == MoveId.Heavy) return false;
@@ -49,10 +51,11 @@ namespace Cd.Combat
             buffered = MoveId.None;
         }
 
-        public int Window(int frame) => confirmedAt == 0 || Terminal ? 0 :
+        public int Window(int frame, bool localChase = false) => confirmedAt == 0 ||
+            (Terminal && !(localChase && Hits < MaxHits && last == MoveId.Heavy)) ? 0 :
             System.Math.Max(0, CancelFrames - (frame - confirmedAt));
 
-        public MoveId Request(MoveId pressed, int frame, double energy, int pulseCost)
+        public MoveId Request(MoveId pressed, int frame, double energy, int pulseCost, bool extended = false)
         {
             if (confirmedAt == 0)
             {
@@ -67,7 +70,7 @@ namespace Cd.Combat
             if (elapsed > CancelFrames || Terminal) return MoveId.None;
             if (pressed == MoveId.None && confirmedAt - bufferedAt <= BufferFrames) pressed = buffered;
             buffered = MoveId.None;
-            if (!Allows(pressed) || (pressed == MoveId.Ultimate && energy < pulseCost)) return MoveId.None;
+            if (!Allows(pressed, extended) || (pressed == MoveId.Ultimate && energy < pulseCost)) return MoveId.None;
             confirmedAt = 0;
             return pressed;
         }

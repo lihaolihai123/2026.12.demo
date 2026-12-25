@@ -147,6 +147,7 @@ namespace Cd.Combat
         {
             if (FinisherTick == 0)
             {
+                if (player.ProtectedFromHits || rival.ProtectedFromHits) return false;
                 playerCast = playerFish && a.FinisherPressed && player.TryFinisher();
                 rivalCast = rivalFish && b.FinisherPressed && rival.TryFinisher();
                 if (!playerCast && !rivalCast) return false;
@@ -291,6 +292,11 @@ namespace Cd.Combat
         void ResolveBodies(double x1, double x2)
         {
             double wall = arenaHalfWidth;
+            if (rules.LocalSkills)
+            {
+                player.CheckWall(wall);
+                rival.CheckWall(wall);
+            }
             player.X = Math.Clamp(player.X, -wall, wall);
             rival.X = Math.Clamp(rival.X, -wall, wall);
             LimitDistance(x1, x2);

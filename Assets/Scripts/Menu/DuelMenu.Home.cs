@@ -216,17 +216,18 @@ namespace Cd.Duel
             ui.Label(Online ? "联机进阶招式" : "本地进阶招式", 721, 151, 456, 46, 27, Gold, Left, true);
             string[] actions = { "前冲 / 后撤", "冲撞 / 踏步冲拳", "下砸 / 进身肘", "截腿 / 低位扫腿",
                 "空中拳 / 踢", "升龙追击", "精准格挡", "反击" };
-            string[] keys = { "双击前 / 后", "前 + J", "下 + J", "下 + K", "跳起后 J / K",
-                "U → W → J → K", "受击前瞬间按 H", "精准格挡后 J / K" };
+            string[] keys = { "双击前 / 后", Online ? "前 + J" : "前与 J 同按", "下 + J", "下 + K", "跳起后 J / K",
+                Online ? "U → W → J → K" : "U → J → K 或 W 追跳", "受击前瞬间按 H", "精准格挡后 J / K" };
             for (int i=0; i<actions.Length; i++)
             {
                 ui.Label(actions[i],721,202+i*36,216,36,20,Ivory,Left);
                 ui.Label(keys[i],932,202+i*36,246,36,20,Cyan,Right,true);
             }
             ui.Fill(721,501,456,1,Alpha(Soft,.4f));
-            ui.Label("地面连招    J → J → K → I      /      J → K → U → 空格",710,505,479,38,18,Gold);
+            ui.Label(Online ? "地面连招    J → J → K → I      /      J → K → U → 空格" :
+                "四连拳 J × 4    /    J → J → K → I    /    J → K → U → 空格",710,505,479,38,18,Gold);
             ui.Label(Online ? "脉冲 50 能量    满能量长按突破键 3 秒" : "脉冲 20 蓝    爆气 50 蓝    满蓝长按突破键 3 秒",708,543,482,35,18,Soft);
-            ui.Footer(Online ? "双方都用 1P 按键    /    前指朝对手的方向    /    联机查看招式时对战继续" : "前为面向对手的方向    /    双招名称依次为大肥鱼、克劳德    /    2P 用左表对应按键", Back);
+            ui.Footer(Online ? "双方都用 1P 按键    /    前指朝对手的方向    /    联机查看招式时对战继续" : "向前走稳后按 J 出普通拳    /    后退不格挡，按 H 防御    /    2P 用左表对应按键", Back);
         }
         void Story()
         {

@@ -34,6 +34,9 @@ namespace Cd.Combat
             _ => throw new ArgumentOutOfRangeException(nameof(move))
         };
 
+        internal LocalAttackTiming PunchLink(int index) =>
+            index >= 3 ? new(Start, 6, 15, MissRecovery) : new(Start, 5, Recovery, MissRecovery);
+
         // Scale the windup and recovery once on entry, keeping active frames and cancel windows intact.
         internal LocalAttackTiming Accelerated() =>
             new(Faster(Start), Faster(LinkStart), Faster(Recovery), Faster(MissRecovery));

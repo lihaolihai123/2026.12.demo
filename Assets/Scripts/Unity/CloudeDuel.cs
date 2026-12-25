@@ -37,6 +37,9 @@ namespace Cd.Duel
         double accumulator;
         const float EdgeMargin = .70f;
         float stop,finish,shake;
+        CombatEvent? impactOnOne, impactOnTwo;
+        int impactSign;
+        float shakeAge;
         bool help;
         internal bool MenuBlocksInput { get; set; }
         internal float Finish => finish;
@@ -99,7 +102,7 @@ namespace Cd.Duel
             bool fish = (!networkMovement || DuelMenu.Instance) && bigFish && (isFirst ? p1BigFish : p2BigFish);
             if (hud) hud.SetFighter(isFirst, fish);
             string slot = isFirst ? "P1" : "P2";
-            return new CloudeView(fish ? bigFish : fighter, slot + (fish ? " · BigFish" : " · Cloude"), gameObject.scene, fish);
+            return new CloudeView(fish ? bigFish : fighter, slot + (fish ? " · BigFish" : " · Cloude"), gameObject.scene, fish, !networkMovement);
         }
 
         void OnDestroy()
@@ -126,7 +129,8 @@ namespace Cd.Duel
             lessonDelay = 0;
             lessons?.Start(lessons.Step);
             ClearInput();
-            stop=finish=shake=0;
+            stop=finish=shake=shakeAge=0;
+            impactOnOne=impactOnTwo=null;
             help=false;
             if (standaloneMusic) standaloneMusic.Play(battleMusic, .64f);
             effects.Reset();
@@ -162,9 +166,16 @@ namespace Cd.Duel
                 Damage[index]+=(int)System.Math.Round(e.Amount*100);
                 if(e.Kind==CombatEventKind.Hit) { Hits[index]++; Best[index]=Mathf.Max(Best[index],e.ComboHits); }
                 if (e.Move != MoveId.Finisher)
-                    stop=Mathf.Max(stop,Strike.Get(e.Move).HitStopTicks(e.Kind)/(float)MatchRules.FramesPerSecond);
+                {
+                    int ticks = Strike.Get(e.Move).LocalHitStop(e.Kind, e.ComboHits);
+                    stop = Mathf.Max(stop, ticks / (float)MatchRules.FramesPerSecond);
+                    if (p1) impactOnOne = e; else impactOnTwo = e;
+                    impactSign = source.Facing;
+                    shakeAge = 0;
+                    shake = guarded ? .012f : .011f * ticks;
+                }
             }
-            shake=Mathf.Max(shake,guarded?.013f:e.ComboHits>=4?.072f:e.ComboHits==3?.055f:.043f);
+            else shake=Mathf.Max(shake,guarded?.013f:e.ComboHits>=4?.072f:e.ComboHits==3?.055f:.043f);
             effects.Contact(e);
         }
 
@@ -249,8 +260,8 @@ namespace Cd.Duel
                 {
                     InputFrame a=default,b=default;
                     DuelControls.Sample(k,ref a,ref b);
-                    first.SampleLocal(a, State.Player.State == FighterStateType.Parry);
-                    if (!cpu) second.SampleLocal(b, State.Rival.State == FighterStateType.Parry);
+                    first.SampleOffline(a, State.Player.State == FighterStateType.Parry);
+                    if (!cpu) second.SampleOffline(b, State.Rival.State == FighterStateType.Parry);
                 }
             }
             if(help) return;
@@ -268,8 +279,8 @@ namespace Cd.Duel
             while(accumulator>=MatchRules.StepSeconds && stop<=0 && State.Phase==MatchPhase.Playing)
             {
                 var opponent = lessons != null ? lessons.Opponent(State) :
-                    cpu ? DuelControls.Spar(State,p2BigFish) : second.TakeLocal();
-                match.Tick(first.TakeLocal(),opponent);
+                    cpu ? DuelControls.Spar(State,p2BigFish) : second.TakeOffline();
+                match.Tick(first.TakeOffline(),opponent);
                 if (match.FinisherTick != 0) first=second=default;
                 else lessons?.Observe(State);
                 accumulator-=MatchRules.StepSeconds;
@@ -362,7 +373,9 @@ namespace Cd.Duel
             // The street is attached to the camera. Panning would make an idle fighter slide.
             shake = Mathf.MoveTowards(shake, 0f, dt * .4f);
             var position = transform.position;
-            position.x = shake * Mathf.Sin(Time.time * 140f);
+            position.x = networkMovement ? shake * Mathf.Sin(Time.time * 140f) :
+                -impactSign * shake * Mathf.Cos(shakeAge * 87f);
+            shakeAge += dt;
             transform.position = position;
         }
 
@@ -376,6 +389,13 @@ namespace Cd.Duel
             one.Apply(a, hostTick ?? visual.Frame, visual.IsRoundOver, finish,
                 visual.RoundWinner == FighterId.Player, hostActionFrame);
             two.Apply(b, visual.Frame, visual.IsRoundOver, finish, visual.RoundWinner == FighterId.Rival);
+            if (hud && impactOnOne is CombatEvent hit1)
+                hud.AlignImpact(true, two.ContactPoint(hit1.Move, b, a),
+                    Strike.Get(hit1.Move).LocalHitStop(hit1.Kind, hit1.ComboHits));
+            if (hud && impactOnTwo is CombatEvent hit2)
+                hud.AlignImpact(false, one.ContactPoint(hit2.Move, a, b),
+                    Strike.Get(hit2.Move).LocalHitStop(hit2.Kind, hit2.ComboHits));
+            impactOnOne = impactOnTwo = null;
             ApplyCameraShake(dt);
             if (lens.orthographic)
             {

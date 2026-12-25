@@ -92,8 +92,10 @@ namespace Cd.Duel
                 side.energy.bottom = Color.Lerp(new Color32(22,89,238,255),new Color32(20,187,255,255),glow);
                 if (full) energy.SetVerticesDirty();
                 bool follow = f.CancelFrames > 0;
-                side.ready.text = f.State == FighterStateType.Parry ? "可反击" :
-                    f.Move == MoveId.Heavy && follow ? "可跳追" :
+                side.ready.text = f.State == FighterStateType.KnockedDown ? "倒地保护" :
+                    f.State == FighterStateType.GettingUp ? "起身保护" :
+                    f.State == FighterStateType.Parry ? "可反击" :
+                    f.Move == MoveId.Heavy && follow ? "可空追" :
                     full && side.fish ? finishKey+" 终结就绪" : follow ? "可追击" :
                     full && f.Level == 0 ? "突破就绪" : f.Level > 0 ? "已突破" :
                     f.Token >= 20 ? "脉冲就绪" : "命中蓄能";

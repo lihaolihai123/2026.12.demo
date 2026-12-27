@@ -76,6 +76,19 @@ namespace Cd.Combat.Tests
                 Pose(FighterStateType.GettingUp, 1, "H12");
                 motion.Reset();
                 Pose(FighterStateType.Idle, 1, "M01");
+                // A last-step aerial stays an Attack through recovery. Hit
+                // stop holds its accent but must not postpone ground support.
+                void Touchdown(MoveId move, string track, string landing)
+                {
+                    int first = Strike.Get(move).First;
+                    Pose(FighterStateType.Attack, first - 1, track, move, y: .12);
+                    Pose(FighterStateType.Attack, first, track, move);
+                    Pose(FighterStateType.Attack, first, track, move);
+                    Pose(FighterStateType.Attack, first + 1, landing, move);
+                    Pose(FighterStateType.Attack, first + 2, landing, move);
+                }
+                Touchdown(MoveId.AirPunch, fish ? "D_Dive" : "D_Palm", "J09");
+                Touchdown(MoveId.AirKick, fish ? "D_DoubleKick" : "D_Side", "J13");
             }
             finally { Object.DestroyImmediate(player); }
         }

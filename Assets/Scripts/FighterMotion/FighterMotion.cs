@@ -230,9 +230,11 @@ namespace Cd.Duel
                 airLanding = landing = null;
                 return;
             }
-            // On a last-tick strike, keep the actual contact pose before
-            // releasing into the landing. A repeated hit-stop sample is inert.
-            if (f.Y > .001 || aerial && frame <= Strike.Get(f.Move).Last)
+            // The last flight step can still hit. The next step closes the hit
+            // box but retains Attack through recovery, even if ActionFrame is
+            // still in the nominal active range. Freeze only the contact sample.
+            bool touchStrike = aerial && (enter || lastY > .001) && frame <= Strike.Get(f.Move).Last;
+            if (f.Y > .001 || touchStrike)
             {
                 landing = null;
                 return;
@@ -327,8 +329,8 @@ namespace Cd.Duel
             if (id == "D_Parry") return 1.5f;
             if (id is "H11" or "H12" || next == KnockedDown) return 2;
             if (id == "H07" && state == HitStun) return 3;
-            if (next == Attack) return state == Attack ? 4.25f : 3.5f;
             if (id is "J08" or "J09" or "J13" or "H13") return 1.7f;
+            if (next == Attack) return state == Attack ? 4.25f : 3.5f;
             if (id == "J05" && lastId is ("J03" or "J04")) return 6;
             if (next == HitStun || id == "H07") return state == Attack ? 3.5f : 3;
             if (id == "G10") return 2;

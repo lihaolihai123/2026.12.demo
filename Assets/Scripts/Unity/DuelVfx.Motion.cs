@@ -86,7 +86,8 @@ namespace Cd.Duel
                 Windup(view, f, charge);
                 return;
             }
-            if (f.State != FighterStateType.Attack || f.Move is MoveId.None or MoveId.Finisher)
+            if (f.State != FighterStateType.Attack || f.Move is MoveId.None or MoveId.Finisher ||
+                view.LandingFromAirStrike)
             {
                 trail.Clear();
                 return;

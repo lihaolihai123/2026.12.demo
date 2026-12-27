@@ -10,6 +10,7 @@ namespace Cd.Duel
         readonly FighterMotion motion;
         readonly Transform wristL, wristR, footL, footR, elbowL, elbowR, shoulderL, shoulderR, penTip;
         internal bool Fish { get; }
+        internal bool LandingFromAirStrike => motion.CurrentSheet is "J09" or "J13";
 
         public CloudeView(GameObject prefab, string playerName, Scene scene, bool fish, bool localFootwork)
         {

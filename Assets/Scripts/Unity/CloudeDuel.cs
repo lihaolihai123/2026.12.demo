@@ -46,7 +46,7 @@ namespace Cd.Duel
         [SerializeField, Tooltip("关闭新接触笔触，沿用 HUD 火花、光束与落地效果。进入场景时读取。")]
         bool useLegacyHitEffects;
         DuelVfx vfx;
-        [SerializeField, Tooltip("仅关闭新增的终结技压暗、切黑和扭曲。进入场景时读取。")]
+        [SerializeField, Tooltip("关闭终结技暗角、金墨或水浪遮罩与折射。进入场景时读取。")]
         bool skipFinisherTransition;
         FinisherTransition transition;
         LocalDuelInput first,second;
@@ -66,6 +66,7 @@ namespace Cd.Duel
             ClearInput();
             rice?.SetPaused(value);
             book?.SetPaused(value);
+            effects?.PauseCast(value);
             if(value) match.Pause(); else match.Resume();
         }
 
@@ -175,7 +176,11 @@ namespace Cd.Duel
 
         void CloseFinishers(bool natural = false)
         {
-            if (!natural || showingFinisher) transition?.Clear(natural);
+            if (!natural || showingFinisher)
+            {
+                transition?.Clear(natural);
+                effects?.EndCast();
+            }
             if (!showingFinisher) return;
             showingFinisher = false;
             resampleArena = true;
@@ -406,7 +411,7 @@ namespace Cd.Duel
             // Slow the demonstrated hand motions only. The timing game and
             // cinematic always run at their actual speeds.
             bool slow = lessons?.Demonstrating == true && lessons.MotionLesson &&
-                match.ClashTick == 0 && match.FinisherTick == 0 && State.Frame >= 48;
+                match.ChargeTick == 0 && match.ClashTick == 0 && match.FinisherTick == 0 && State.Frame >= 48;
             if(State.Phase==MatchPhase.Playing) accumulator+=(dt-freeze)*(slow ? .4f : 1f);
             while(accumulator>=MatchRules.StepSeconds && stop<=0 && State.Phase==MatchPhase.Playing)
             {
@@ -445,12 +450,20 @@ namespace Cd.Duel
                 return false;
             }
             if (movieFailed) return false;
-            if (!showingFinisher)
+            showingFinisher = true;
+            effects.CutSound(action.FinisherTick, action.BookCasting);
+            if (!book.Picture && !rice.Lens)
             {
+                // Preserve the actual fighters and hand trails as the screen
+                // closes. Both playback paths hide this camera on first sample.
+                try
+                {
+                    if (transition != null && transition.CoverArena(action)) return true;
+                }
+                catch (System.Exception error) { DisableTransition(error); }
                 vfx.ClearScene();
                 impactOnOne = impactOnTwo = null;
             }
-            showingFinisher = true;
             bool otherFish = bigFish && (!networkMovement || DuelMenu.Instance) &&
                 (action.PlayerCasting ? p2BigFish : p1BigFish);
             var target = otherFish ? bigFish : fighter;
@@ -473,15 +486,17 @@ namespace Cd.Duel
             // An optional transition must never settle or skip the movie.
             try
             {
-                transition?.Movie(action, book.Picture, rice.Lens);
+                transition?.Movie(action, book, rice);
             }
-            catch (System.Exception error)
-            {
-                transition?.Dispose();
-                transition = null;
-                Debug.LogWarning($"关闭附加转场，继续播放终结技。{error.Message}", this);
-            }
+            catch (System.Exception error) { DisableTransition(error); }
             return true;
+        }
+
+        void DisableTransition(System.Exception error)
+        {
+            transition?.Dispose();
+            transition = null;
+            Debug.LogWarning($"关闭附加转场，继续播放终结技。{error.Message}", this);
         }
 
         internal void SetNetworkStatus(string status)
@@ -736,6 +751,7 @@ namespace Cd.Duel
             int charge = networkMovement ? confirmed.ChargeTick : match.ChargeTick;
             int clash = networkMovement ? confirmed.ClashTick : match.ClashTick;
             bool firstCasting = networkMovement ? confirmed.ChargingPlayer : match.ChargingPlayer;
+            effects.Windup(charge, firstCasting ? one.Fish : two.Fish);
             int charging = clash > 0 ? clash + MatchController.ChargeDuration : charge;
             int chargeA = firstCasting || clash > 0 ? charging : 0;
             int chargeB = !firstCasting || clash > 0 ? charging : 0;
@@ -793,8 +809,9 @@ namespace Cd.Duel
             stageData.SetVector("_Feet",new Vector4((float)a.X,(float)a.Y,(float)b.X,(float)b.Y));
             stageData.SetVector("_RingStrength",new Vector4(a.BurstTicks>0?3:1+a.Level,b.BurstTicks>0?3:1+b.Level,0,0));
             backdrop.SetPropertyBlock(stageData);
-            vfx.Present(State, a, b, one, two, chargeA, chargeB, networkMovement);
-            transition?.Arena(charge, clash, dt);
+            vfx.Present(State, a, b, one, two, chargeA, chargeB, networkMovement,
+                networkMovement ? confirmed.StoppedBy : match.StoppedBy);
+            transition?.Arena(charge, clash, dt, firstCasting, one, two, a.Facing, b.Facing, !vfx.Available);
             if (hud) hud.Show(lens, State, dt, finish, visual.Player, visual.Rival);
             if (hud)
             {

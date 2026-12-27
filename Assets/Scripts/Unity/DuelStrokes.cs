@@ -109,7 +109,7 @@ namespace Cd.Duel
         Vector3 Point(Vector2 offset) => origin + axis * offset.x + up * offset.y;
         internal Vector2 Local(Vector3 p) => new(Vector3.Dot(p - origin, axis), Vector3.Dot(p - origin, up));
 
-        void Quad(Vector2 a, Vector2 b, Vector2 c, Vector2 d, Color32 start, Color32 end, bool glow = false)
+        internal void Quad(Vector2 a, Vector2 b, Vector2 c, Vector2 d, Color32 start, Color32 end, bool glow = false)
         {
             if (count >= vertices.Length) return;
             vertices[count++] = new Vertex { point = Point(a), tint = start, uv = new Vector2(glow ? 2 : 0, -1) };

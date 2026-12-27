@@ -9,8 +9,10 @@ namespace Cd.Duel
         const string VolumeKey = "Duel.EffectsVolume";
         readonly DuelSoundBank bank;
         readonly AudioSource normal, heavy;
-        // Local voices are bounded to one swing, one impact and one short accent.
-        readonly AudioSource accent;
+        // The short cast voice can stop on interruption without cutting off a hit.
+        readonly AudioSource accent, castVoice;
+        readonly AudioClip flick, cloth, ripple, rim;
+        int chargeTick, filmTick;
         readonly bool local;
         FighterSnapshot lastPlayer, lastRival;
         int lastFrame = -1, lastSwing = -1, lastContact = -1;
@@ -30,6 +32,13 @@ namespace Cd.Duel
             normal.playOnAwake = heavy.playOnAwake = false;
             normal.spatialBlend = heavy.spatialBlend = 0;
             heavy.pitch = .84f;
+            flick = Resources.Load<AudioClip>("RiceFoley/Flick");
+            cloth = Resources.Load<AudioClip>("RiceFoley/Silk");
+            ripple = Resources.Load<AudioClip>("RiceFoley/Ripple");
+            rim = Resources.Load<AudioClip>("RiceFoley/Rim");
+            castVoice = owner.AddComponent<AudioSource>();
+            castVoice.playOnAwake = false;
+            castVoice.spatialBlend = 0;
             if (local && bank)
             {
                 accent = owner.AddComponent<AudioSource>();
@@ -40,11 +49,48 @@ namespace Cd.Duel
 
         public void Reset()
         {
+            EndCast();
             normal.Stop();
             heavy.Stop();
             if (accent) accent.Stop();
             lastPlayer = lastRival = default;
             lastFrame = lastSwing = lastContact = -1;
+        }
+
+        internal void Windup(int tick, bool water)
+        {
+            if (tick == chargeTick) return;
+            if (tick == 0) { EndCast(); return; }
+            if (chargeTick == 0 && tick <= 6)
+                Play(castVoice, water ? ripple : flick, water ? 1.38f : 1.65f, water ? .14f : .11f);
+            chargeTick = tick;
+            float fade = 1 - Mathf.InverseLerp(MatchController.ChargeDuration - 8, MatchController.ChargeDuration, tick);
+            castVoice.volume = (water ? .14f : .11f) * Volume * fade;
+        }
+
+        // Start the sweep over the arena, then let the bowl ring when the
+        // crest exposes it. Do not replay a missed cue on a late snapshot.
+        internal void CutSound(int tick, bool book)
+        {
+            if (tick <= filmTick) return;
+            if (chargeTick > 0) EndCast();
+            if (filmTick == 0 && tick <= 6)
+                Play(castVoice, book ? cloth : ripple, book ? 1.74f : .97f, book ? .115f : .12f);
+            if (!book && filmTick < FinisherCut.RimLight && tick >= FinisherCut.RimLight && tick < FinisherCut.RimLight + 4)
+                Play(castVoice, rim, 1.25f, .087f);
+            filmTick = tick;
+        }
+
+        internal void PauseCast(bool pause)
+        {
+            if (pause) castVoice.Pause();
+            else castVoice.UnPause();
+        }
+
+        internal void EndCast()
+        {
+            if (castVoice && (chargeTick > 0 || filmTick > 0)) castVoice.Stop();
+            chargeTick = filmTick = 0;
         }
 
         static bool Heavy(MoveId move) =>

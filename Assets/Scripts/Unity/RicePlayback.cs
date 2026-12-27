@@ -28,6 +28,23 @@ namespace Cd.Duel
             prefab = source;
         }
 
+        // Slide along the visible arc of the actual gold ring in Porcelain.Bowl.
+        // Project after SampleBattle has applied both the handheld lens and vessel.
+        internal Vector2 RimViewport(float travel)
+        {
+            if (!shot || !shot.Vessel || !shot.Lens) return new Vector2(.67f, .28f);
+            var pot = shot.Vessel;
+            var camera = shot.Lens;
+            Vector3 front = pot.InverseTransformPoint(camera.transform.position);
+            front.y = 0;
+            front.Normalize();
+            Vector3 side = Vector3.Cross(front, Vector3.up);
+            if (Vector3.Dot(pot.TransformDirection(side), camera.transform.right) < 0) side = -side;
+            float angle = Mathf.Lerp(-1.08f, 1.08f, travel);
+            Vector3 rim = Vector3.up * .148f + .188f * (front * Mathf.Cos(angle) + side * Mathf.Sin(angle));
+            return camera.WorldToViewportPoint(pot.TransformPoint(rim));
+        }
+
         public void SetPaused(bool paused)
         {
             this.paused = paused;

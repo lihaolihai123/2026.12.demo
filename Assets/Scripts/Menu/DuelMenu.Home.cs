@@ -185,7 +185,7 @@ namespace Cd.Duel
             ui.Label("显示模式", 365, 312, 190, 48, 23, Soft, Left);
             ui.Button(Screen.fullScreen ? "全屏" : "窗口", 611, 312, 293, 48, ToggleScreen);
             ui.Label("减弱特效", 365, 368, 228, 48, 23, Soft, Left);
-            ui.Button(DuelVfxProfile.Reduced ? "开   ·   无切黑与扭曲" : "关   ·   完整演出",
+            ui.Button(DuelVfxProfile.Reduced ? "开   ·   柔和淡入淡出" : "关   ·   完整演出",
                 611, 368, 293, 48, ToggleEffects);
             ui.Label("联机区域", 365, 424, 228, 48, 23, Soft, Left);
             ui.Label(RegionLabel, 611, 424, 293, 48, 22, Gold, Center, true);
@@ -277,7 +277,7 @@ namespace Cd.Duel
             ui.Label("面朝右    大肥鱼  ↓↘→    克劳德  ↓↙←    再按确认键",88,539,550,31,20,Gold,Left);
             ui.Label("0.8 秒内搓一次，可省略斜方向。换边后反向。射程 2.8 米。",88,570,550,30,18,Soft,Left);
             ui.Fill(88,608,1120,43,Panel);
-            ui.Label("终结技前摇 12 帧    /    格挡承受 20% 伤害    /    9 帧内接终结技触发对拼，双圈重合时按各自的刺拳键",90,609,1116,41,20,Ivory);
+            ui.Label($"终结技起手 {DuelHud.FinisherStartup}    /    格挡承伤 20%    /    {Cd.Combat.MatchController.ClashWindow} 帧内接招对拼，双圈重合时按刺拳",90,609,1116,41,20,Ivory);
             PanelBox(690, 133, 519, 460);
             ui.Label((Online ? "联机进阶招式" : "本地进阶招式") + (pad == null ? "" : "   ·   " + LocalPads.Name(pad)), 721, 151, 456, 46, 27, Gold, Left, true);
             string[] actions = { "前冲 / 后撤", "冲撞 / 踏步冲拳", "下砸 / 进身肘", "截腿 / 低位扫腿",

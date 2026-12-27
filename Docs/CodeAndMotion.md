@@ -107,7 +107,7 @@
 | 下 + K | ShinTap → D_Tap | Sweep → D_Sweep | 7 / 5，12 / 8 |
 | 空中 J | AirPunch → D_Dive | AirPunch → D_Palm | 6 / 5 |
 | 空中 K | AirKick → D_DoubleKick | AirKick → D_Side | 8 / 6 |
-| 满蓝指令 + O | D_Tide、D_TideOut | D_Ink、D_InkOut | 12 帧前摇，成功后接各自原片 |
+| 满蓝指令 + O | D_Tide、D_TideOut | D_Ink、D_InkOut | 27 步前摇，确认成功后用金墨或水浪衔接原片 |
 
 `LocalAttackTiming` 决定起手和收招帧数，`ComboChain` 决定哪些追击可用。连段的 `AttackIndex` 在该段开始时确定，命中追加的连击数不会让角色中途换手。
 
@@ -154,9 +154,9 @@
 
 ### 本地与联机终结技
 
-[转场控制](../Assets/Scripts/Unity/FinisherTransition.cs) 按确认的前摇、对拼和演出时刻采样。前摇只压暗边缘，进入原片后才切黑和扭曲。克劳德的折页面直接使用演出纹理，大肥鱼的水波只作用于该段演出相机。参见 [转场帧表、独立开关与检查项](CombatFeedback.md#两段终结技)。
+[转场控制](../Assets/Scripts/Unity/FinisherTransition.cs) 按确认的前摇、对拼和演出时刻采样。前摇由指尖或掌心的光效提示，取消中央读条。确认命中后，在战场上合拢金墨或浪沿。完整遮住画面后再切换相机，按当时的演出帧取样，展开时沿边缘做局部折射。减弱档使用柔和淡入淡出。克劳德的折页面直接使用演出纹理，大肥鱼的水波只作用于该段演出相机。参见 [转场帧表、独立开关与检查项](CombatFeedback.md#两段终结技)。
 
-[FinisherCommand.cs](../Assets/Scripts/Combat/FinisherCommand.cs) 识别一次下前或下后及确认键。先输入下，再转到正确的斜方向或水平方向即可确认，支持原双次输入。[MatchController.Finisher.cs](../Assets/Scripts/Combat/MatchController.Finisher.cs) 根据朝向、能量和行动状态决定能否开始 12 帧前摇。有效发动时扣满蓝。前摇期仍处理普通攻击、移动和格挡，格挡承受 20% 终结技伤害。两人相隔不超过 9 帧发动时，按各自第一次刺拳距离目标帧的绝对误差判胜。仅对拼和演出冻结常规对局计时。完整演出的命中时点由 `MatchController` 驱动，伤害为最大生命值的三分之一。
+[FinisherCommand.cs](../Assets/Scripts/Combat/FinisherCommand.cs) 识别一次下前或下后及确认键。先输入下，再转到正确的斜方向或水平方向即可确认，支持原双次输入。[MatchController.Finisher.cs](../Assets/Scripts/Combat/MatchController.Finisher.cs) 根据朝向、能量和行动状态决定能否开始 27 步前摇（0.45 秒）。有效发动时扣满蓝。前摇期仍处理普通攻击、移动和格挡，格挡承受 20% 终结技伤害。两人相隔不超过 9 帧发动时，按各自第一次刺拳距离目标帧的绝对误差判胜。仅对拼和演出冻结常规对局计时。完整演出的命中时点由 `MatchController` 驱动，伤害为最大生命值的三分之一。
 
 **克劳德「恕不续写」**　[V2Take.cs](../Assets/BookProjectionProof/V2Take.cs) 按每秒 30 帧播放原始动作的第 1–47 帧和第 203–450 帧。剪辑后共 295 帧，合书时在战斗第 394 Tick 结算，至第 590 Tick 结束。换素材时需同时核对 `SourceAt` 的剪辑映射与 `BookImpactTick`。
 

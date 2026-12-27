@@ -28,7 +28,9 @@ namespace Cd.Combat
     // timing challenge and a confirmed cinematic suspend the simulation.
     public sealed partial class MatchController : IFinisherView
     {
-        public const int ChargeDuration = 12, ClashWindow = 9;
+        // C1..C26 are visible. On C27 (0.45 s) resolve the final interrupt,
+        // guard and reach before publishing T1. The counter-cast window stays independent.
+        public const int ChargeDuration = MatchRules.FinisherChargeFrames, ClashWindow = 9;
         public const int ClashTargetTick = 90, ClashInputEnd = 102, ClashDuration = 150;
         public const double FinisherReach = 2.8;
         FinisherCommand playerMotion, rivalMotion;

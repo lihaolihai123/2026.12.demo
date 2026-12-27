@@ -276,9 +276,17 @@ namespace Cd.Duel
             if (ended && won && finish >= .18f) return ("X04", 1 + (finish - .18f) * 60, 0);
             if (casting)
             {
-                // The presentation clock runs through the timing duel. A
-                // separate marker keeps charge and breakthrough independent.
-                float pose = frame <= 11 ? frame : 11 + Mathf.Repeat(frame - 11, 12);
+                // Keys 1, 4, 7, 11 draw in and extend once. Only an actual
+                // timing contest enters the breathing loop between keys 11 and 23.
+                float pose;
+                if (frame > MatchRules.FinisherChargeFrames)
+                    pose = 11 + Mathf.Repeat((frame - MatchRules.FinisherChargeFrames - 1) * .5f, 12);
+                else
+                {
+                    float u = Mathf.InverseLerp(1, MatchRules.FinisherChargeFrames - 1, frame);
+                    // Hold weight a little longer at the bottom, then flick out.
+                    pose = 1 + 10 * (u + .04f * Mathf.Sin(2 * Mathf.PI * u));
+                }
                 return (fish ? "D_Tide" : "D_Ink", pose, 0);
             }
             if (landing != null) return (landing, LandingFrame(), 0);
@@ -352,7 +360,8 @@ namespace Cd.Duel
         {
             if (valid && ((ending && !ended) || tick < previousTick)) Reset();
             bool flip = valid && facing != f.Facing;
-            bool chargeChanged = casting != (chargeFrame > 0);
+            bool chargeChanged = casting != (chargeFrame > 0) ||
+                casting && chargeFrame > MatchRules.FinisherChargeFrames && previousFrame <= MatchRules.FinisherChargeFrames;
             casting = chargeFrame > 0;
             if (casting) frame = chargeFrame;
             bool enter = !valid || chargeChanged || f.State != state || frame < previousFrame || f.Move != move ||

@@ -10,11 +10,13 @@ namespace Cd.Duel
         static readonly Color Miss = new Color32(255, 139, 118, 255);
         Texture2D timingRing;
         CommandStrip firstCommand, secondCommand;
-        RectTransform windup, contest;
-        Text windupTitle, windupHint, clashTitle, clashHint, cue;
-        DuelShape chargeBar;
+        RectTransform contest;
+        CanvasGroup contestIntro;
+        Text missReason, clashTitle, clashHint, cue;
         Dial firstDial, secondDial;
 
+        internal static readonly string FinisherStartup =
+            $"{MatchController.ChargeDuration * MatchRules.StepSeconds:0.00} 秒（{MatchController.ChargeDuration} 帧）";
         const int ConfirmStep = FinisherCommand.DirectionCount;
         internal static string CommandArrows(bool fish, int facing) =>
             fish == (facing > 0) ? "↓↘→" : "↓↙←";
@@ -196,14 +198,14 @@ namespace Cd.Duel
         {
             firstCommand = new CommandStrip(this, true);
             secondCommand = new CommandStrip(this, false);
-            windup = Place(transform, "终结技前摇", 0, 132, 600, 118);
-            Band(windup, 0, 0, 600, 118, Ink);
-            windupTitle = Caption(windup, "", 0, 24, 580, 36, Gold);
-            windupHint = Caption(windup, "", 0, -23, 580, 24, Color.white);
-            chargeBar = Band(windup, 0, -55, 600, 7, Gold).gameObject.AddComponent<DuelShape>();
-            chargeBar.bottom = Gold;
-            chargeBar.segments = MatchController.ChargeDuration;
+            // A failed cast can borrow the now-empty command slot. Blocks
+            // already have their own contact ribbon on the defender.
+            missReason = Caption(transform, "", 0, 0, 272, 25, Gold);
+            missReason.gameObject.AddComponent<UnityEngine.UI.Shadow>().effectColor = Ink;
+            missReason.gameObject.SetActive(false);
             contest = Place(transform, "终结对拼", 0, -58, 1190, 546);
+            contestIntro = contest.gameObject.AddComponent<CanvasGroup>();
+            contestIntro.blocksRaycasts = false;
             Band(contest, 0, 58, 4000, 4000, new Color32(2, 8, 22, 132));
             var panel = Band(contest, 0, 0, 1190, 546, Ink).gameObject.AddComponent<DuelShape>();
             panel.bottom = new Color32(15, 38, 64, 249);
@@ -226,42 +228,33 @@ namespace Cd.Duel
             bool cpu = right.tag.text == "CPU";
             int tick = displayClashTick > 0 ? displayClashTick : match.ClashTick;
             bool clash = tick > 0;
-            bool charging = !clash && match.ChargeTick > 0;
             bool show = !clash && !state.IsRoundOver && match.FinisherTick == 0;
-            bool stopped = show && !charging && match.StoppedBy != FinisherStop.None;
             firstCommand.Show(show && onlineSide != 1 && state.Player.Token >= MatchRules.MaxEnergy,
                 CommandArrows(left.fish, state.Player.Facing), match.PlayerCommand, onlineSide >= 0);
             secondCommand.Show(show && onlineSide != 0 && !cpu && state.Rival.Token >= MatchRules.MaxEnergy,
                 CommandArrows(right.fish, state.Rival.Facing), match.RivalCommand, onlineSide >= 0);
-            if (windup.gameObject.activeSelf != (charging || stopped)) windup.gameObject.SetActive(charging || stopped);
             if (contest.gameObject.activeSelf != clash) contest.gameObject.SetActive(clash);
-            if (stopped)
+            string reason = show && match.ChargeTick == 0 ? match.StoppedBy switch
+            {
+                FinisherStop.OutOfReach => "距离不足",
+                FinisherStop.Evaded => "对手已避开",
+                FinisherStop.Interrupted => "出招被打断",
+                _ => null
+            } : null;
+            if (reason != null)
             {
                 bool first = match.StoppedPlayer;
-                windupTitle.text = (first ? "P1" : cpu ? "CPU" : "P2") + "   ·   " + FinisherName(first ? left.fish : right.fish);
-                windupTitle.color = first ? Gold : Cyan;
-                windupHint.text = match.StoppedBy switch
-                {
-                    FinisherStop.OutOfReach => "距离太远    靠近对手再发动",
-                    FinisherStop.Evaded => "对手已避开",
-                    FinisherStop.Blocked => "已被格挡    只造成 20% 伤害",
-                    _ => "蓄力被打断"
-                };
-                chargeBar.Fill(0);
+                var rect = missReason.rectTransform;
+                rect.anchorMin = rect.anchorMax = first ? Vector2.zero : Vector2.right;
+                rect.anchoredPosition = new Vector2(first ? 297 : -297, 149);
+                missReason.color = first ? Gold : Cyan;
+                missReason.text = reason;
             }
-            if (charging)
-            {
-                bool first = match.ChargingPlayer;
-                bool canClash = match.ChargeTick <= MatchController.ClashWindow &&
-                    (first ? state.Rival.Token : state.Player.Token) >= MatchRules.MaxEnergy;
-                windupTitle.text = (first ? "P1" : cpu ? "CPU" : "P2") + "   ·   " + FinisherName(first ? left.fish : right.fish);
-                windupTitle.color = first ? Gold : Cyan;
-                windupHint.text = first && cpu || onlineSide == (first ? 0 : 1) ? "终结技发动" : (first ? "P2  按住 " : "P1  按住 ") +
-                    LocalPads.Key(onlineSide >= 0 ? 0 : first ? 1 : 0,PadAction.Guard) +
-                    (canClash ? " 格挡，或完成终结技指令对拼" : " 格挡");
-                chargeBar.Fill(match.ChargeTick / (float)MatchController.ChargeDuration);
-            }
+            if (missReason.gameObject.activeSelf != (reason != null)) missReason.gameObject.SetActive(reason != null);
             if (!clash) return;
+            // Expose the meeting flash under the existing dial entry. The
+            // two clocks and the punches are still sampled from tick one.
+            contestIntro.alpha = Mathf.SmoothStep(.18f, 1, Mathf.InverseLerp(1, 7, match.ClashTick));
             bool ended = tick > MatchController.ClashInputEnd;
             int win = ended ? match.ClashWinner : 0;
             firstDial.Draw(tick, match.PlayerError, false, win == 1, onlineSide);

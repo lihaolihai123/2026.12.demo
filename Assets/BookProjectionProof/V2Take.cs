@@ -98,6 +98,8 @@ namespace BookProjectionLab {
         public Matrix4x4 View {get;private set;}
         public Matrix4x4 Lens {get;private set;}
         public int Frame {get;private set;}
+        // The transition follows the same evaluated point as the ink shader.
+        public Vector2 TipViewport {get;private set;}
         public int Drawn {get;private set;}
         public int Skinned {get;private set;}
         public static string ClipPath=>Path.Combine(Application.streamingAssetsPath,"CloudeV2/Take.v2mesh");
@@ -221,7 +223,12 @@ namespace BookProjectionLab {
                 paint.SetTexture("_Reality",StageColor?StageColor:ink);
                 var at=contact[Mathf.Clamp(f-First,0,contact.Length-1)];
                 paint.SetVector("_Touch",new Vector4(at.x,at.y,0,0));
-                paint.SetVector("_Tip",Points[3].MultiplyPoint3x4(new Vector3(.5f-at.x,.5f-at.y,.5f)));
+                Vector3 tip=Points[3].MultiplyPoint3x4(new Vector3(.5f-at.x,.5f-at.y,.5f));
+                paint.SetVector("_Tip",tip);
+                if(f<=TurnEnd){
+                    Vector3 ndc=Lens.MultiplyPoint(View.MultiplyPoint3x4(tip));
+                    TipViewport=new Vector2(.5f+.5f*ndc.x,.5f+.5f*ndc.y);
+                }
                 Vector3 subject=Points[0].GetColumn(3);
                 if(f<=47)subject=Points[3].GetColumn(3);
                 else if(f<=267)subject=Points[9].MultiplyPoint3x4(new Vector3(0,0,.016f));

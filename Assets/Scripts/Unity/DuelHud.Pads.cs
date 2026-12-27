@@ -62,7 +62,7 @@ namespace Cd.Duel
                         label.rectTransform.sizeDelta = new Vector2(1060, 86);
                         label.text = $"拳脚命中回蓝    {Paired(BurstKey(0),BurstKey(1))} 爆气消耗 50    满蓝后 0.8 秒内输入方向并按 {Both(PadAction.Finish)}\n" +
                             "面朝右    大肥鱼  ↓↘→    克劳德  ↓↙←    可跳过斜向    换边后左右反向\n" +
-                            $"射程 2.8 米    前摇 12 帧    格挡承受 20%    9 帧内接终结技对拼    双圈重合时按 {Both(PadAction.Punch)}";
+                            $"射程 2.8 米    起手 {FinisherStartup}    格挡承伤 20%    {MatchController.ClashWindow} 帧内接招对拼    双圈重合按 {Both(PadAction.Punch)}";
                         break;
                     case "Keys P1":
                     case "Keys P2":

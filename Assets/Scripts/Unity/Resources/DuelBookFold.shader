@@ -3,7 +3,8 @@ Shader "Hidden/Duel/BookFold"
     Properties
     {
         [PerRendererData] _MainTex ("Book", 2D) = "black" {}
-        _DuelCut ("Time, intensity, reveal", Vector) = (1, 0, 1, 0)
+        _DuelCut ("Pivot, slope, strength", Vector) = (0.5, 0.5, 0, 0)
+        _DuelShape ("Picture coverage and opening", Vector) = (1, 1, 0, 0)
     }
     SubShader
     {
@@ -21,6 +22,7 @@ Shader "Hidden/Duel/BookFold"
             float4 _MainTex_TexelSize;
             CBUFFER_START(UnityPerMaterial)
             float4 _DuelCut;
+            float4 _DuelShape;
             CBUFFER_END
 
             struct PaperVaryings
@@ -37,35 +39,29 @@ Shader "Hidden/Duel/BookFold"
             }
             half4 PaperFragment(PaperVaryings i) : SV_Target
             {
-                // Distances are measured in short-edge units inside the
-                // 16:9 book surface, independent of screen letterboxing.
+                // The geometry covers everything outside the opening. Only
+                // bend the paper along its moving crease inside the fitted film.
+                float2 fit = max(_DuelShape.xy, .0001);
+                float2 pivot = .5 + (_DuelCut.xy - .5) / fit;
+                float strength = _DuelCut.w;
                 const float2 scale = float2(16.0 / 9.0, 1);
-                const float2 n = float2(.96152, -.27472);
-                float2 p = (i.uv - .5) * scale;
-                float progress = _DuelCut.x;
-                float power = _DuelCut.y;
-                float reveal = _DuelCut.z;
-                float d = dot(p, n) + .145 * (1 - reveal);
-                float ridge = abs(d);
-                float fold = sign(d) * exp2(-9.0 * ridge);
-                float2 uv = i.uv + n * fold * (8.0 / 1080.0) * power / scale;
+                float2 n = normalize(float2(1, -_DuelCut.z * scale.x * fit.y / fit.x));
+                float d = dot((i.uv - pivot) * scale, n);
+                // Follow the two moving gold edges in viewport space. Keep
+                // the exposed writing still after the paper has rolled past.
+                float front = _DuelShape.z * scale.x * n.x / fit.x;
+                float ridge = abs(front - abs(d));
+                float curl = exp2(-22 * ridge) * strength;
+                float side = smoothstep(-.018, .018, d) * 2 - 1;
+                float2 shifted = i.uv + n * (side * curl * (8.0 / 1080.0)) / scale;
                 float2 guard = .5 * abs(_MainTex_TexelSize.xy);
-                half3 page = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, clamp(uv, guard, 1 - guard)).rgb;
-                float penumbra = exp2(-24 * ridge) * power;
-                page *= 1 - penumbra * (d > 0 ? .12 : .57);
-                float aa = max(fwidth(d), .0007);
-                float opening = 1 - smoothstep(1.22 * reveal - .088, 1.22 * reveal + .015, ridge);
-                // A fine gilt spine and a second ragged ink edge recede into the image.
-                float seam = 1 - smoothstep(.0014, .0023 + aa, ridge);
-                float rim = exp2(-97 * abs(ridge - 1.19 * reveal)) * (1 - reveal);
-                float grain = frac(sin(dot(floor(p * 420), float2(41.21, 78.43))) * 437.2);
-                float pigment = exp2(-62 * abs(ridge - 1.15 * reveal)) * grain;
-                half3 ink = half3(.002, .006, .019) * (.38 + progress * .62);
-                half3 gold = half3(1, .692, .235);
-                half3 result = lerp(ink, page, opening);
-                result *= 1 - .47 * pigment * (1 - reveal);
-                result += gold * ((seam + .12 * penumbra) * power + .19 * rim);
-                return half4(result, 1);
+                half3 page = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, clamp(shifted, guard, 1 - guard)).rgb;
+                // Recede before the spark reaches the finger; preserve the line drawing.
+                float sheen = curl * strength;
+                float filament = 1 - smoothstep(.0007, .0014 + fwidth(d), ridge);
+                page *= 1 - sheen * (.20 - .12 * side);
+                page += half3(1, .63, .19) * (filament * .53 + .065) * sheen;
+                return half4(page, 1);
             }
             ENDHLSL
         }

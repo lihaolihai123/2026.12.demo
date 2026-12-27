@@ -16,6 +16,8 @@ namespace Cd.Duel
             internal Vector3 point;
             internal int sign;
             internal float age, duration, seed;
+            internal Vector3 castPoint;
+            internal bool water;
         }
 
         struct Anchor
@@ -81,6 +83,8 @@ namespace Cd.Duel
             first.Clear();
             second.Clear();
             observed = false;
+            cast = default;
+            contestActive = false;
             draw.Hide();
         }
 
@@ -109,7 +113,8 @@ namespace Cd.Duel
             }
         }
 
-        void Emit(Cue cue, Vector3 point, int sign, int frame, MoveId move = MoveId.None, float age = 0)
+        void Emit(Cue cue, Vector3 point, int sign, int frame, MoveId move = MoveId.None, float age = 0,
+            bool water = false, Vector3 castPoint = default)
         {
             if (!Available || age >= Frames(cue)) return;
             bool ground = cue is Cue.Land or Cue.Fall or Cue.Slide;
@@ -128,7 +133,7 @@ namespace Cd.Duel
             if (pool[slot].duration <= 0) live++;
             pool[slot] = new Effect
             {
-                cue = cue, point = point, sign = sign, move = move,
+                cue = cue, point = point, sign = sign, move = move, water = water, castPoint = castPoint,
                 age = age, duration = Frames(cue), seed = Mathf.Repeat(frame * .381966f + sign * .19f, 1)
             };
         }
@@ -170,7 +175,13 @@ namespace Cd.Duel
                 elapsed <= 5 && a.Move == e.Move &&
                 a.ActionFrame >= Strike.Get(e.Move).First && a.ActionFrame <= Strike.Get(e.Move).Last);
             Vector3 point = fresh ? source.ContactPoint(e, defender, a, b) : anchor.point;
-            Emit(Result(e), point, anchor.sign, e.Frame, e.Move, elapsed);
+            // Freeze both ends of the deflected cast at contact. The
+            // recovery hand moves away before the shield has disappeared.
+            Vector3 start = point;
+            if (e.Move == MoveId.Finisher && e.Kind != CombatEventKind.Hit && same)
+                start = cast.sign == anchor.sign && cast.first == (index == 0) && frame - cast.frame <= 5
+                    ? cast.point : elapsed == 0 ? source.CastPoint : point;
+            Emit(Result(e), point, anchor.sign, e.Frame, e.Move, elapsed, source.Fish, start);
             if (e.Move == MoveId.Ultimate && same && a.Move == e.Move && a.State == Attack &&
                 a.ActionFrame is >= PulseStart and <= PulseEnd)
             {
@@ -251,10 +262,11 @@ namespace Cd.Duel
 
         // Called after pair resolution and the camera framing for this render.
         internal void Present(in MatchSnapshot state, in FighterSnapshot a, in FighterSnapshot b,
-            CloudeView one, CloudeView two, int chargeA, int chargeB, bool online)
+            CloudeView one, CloudeView two, int chargeA, int chargeB, bool online, FinisherStop stopped)
         {
             if (!Available) return;
             Observe(state, one, two, online);
+            ObserveCast(state.Frame, one, two, a, b, chargeA, chargeB, stopped);
             if (live == 0 && chargeA == 0 && chargeB == 0 && a.State != Attack && b.State != Attack)
             {
                 if (first.move != MoveId.None) first.Clear();

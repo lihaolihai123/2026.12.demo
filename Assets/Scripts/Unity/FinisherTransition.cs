@@ -13,7 +13,13 @@ namespace Cd.Duel
     // hit-stop, global volume changes or delays on a skipped opening.
     internal sealed class FinisherTransition
     {
-        const int OpenEnd = 12, ExitFrames = 4;
+        const int ExitFrames = 12;
+        const int FilmOrder = 51;
+        static readonly int Shape = Shader.PropertyToID("_DuelShape");
+        readonly Camera arenaLens;
+        Vector2 origin;
+        int facing;
+        bool anchored, contest, owner;
         static readonly int Cut = Shader.PropertyToID("_DuelCut");
         readonly Material fold, water;
         readonly Canvas canvas;
@@ -21,16 +27,26 @@ namespace Cd.Duel
         readonly RipplePass ripple;
         RawImage picture;
         Camera riceLens;
-        bool registered, book, tail;
-        float exit;
+        bool registered, book;
+        int coveredFrame = -1;
+        float exit, tail;
 
         internal FinisherTransition(Camera arena)
         {
-            var root = new GameObject("终结技 · 暗角", typeof(RectTransform), typeof(Canvas), typeof(DuelVeil));
+            arenaLens = arena;
+            var root = new GameObject("终结技 · 转场", typeof(RectTransform), typeof(Canvas));
             SceneManager.MoveGameObjectToScene(root, arena.gameObject.scene);
             canvas = root.GetComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            veil = root.GetComponent<DuelVeil>();
+            // Keep the graphic inside the overlay canvas. Its rect must cover
+            // the viewport before the first camera switch, also on a resize.
+            var sheet = new GameObject("金墨 · 潮汐", typeof(RectTransform), typeof(DuelVeil));
+            var rect = (RectTransform)sheet.transform;
+            rect.SetParent(root.transform, false);
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = rect.offsetMax = Vector2.zero;
+            veil = sheet.GetComponent<DuelVeil>();
             veil.raycastTarget = false;
             veil.maskable = false;
             canvas.enabled = false;
@@ -47,79 +63,148 @@ namespace Cd.Duel
             if (water) ripple = new RipplePass(water);
         }
 
-        void Veil(float strength = 0, float center = 0, float line = 0, bool movie = false)
+        void Show(int order)
         {
-            if (!canvas) return;
-            bool enabled = strength > 0 || center > 0 || line > 0;
-            if (enabled)
-            {
-                int sorting = movie ? 51 : -5;
-                if (canvas.sortingOrder != sorting) canvas.sortingOrder = sorting;
-                veil.Set(strength, center, line, book);
-            }
-            if (canvas.enabled != enabled) canvas.enabled = enabled;
+            if (canvas.sortingOrder != order) canvas.sortingOrder = order;
+            if (!canvas.enabled) canvas.enabled = true;
         }
 
-        internal void Arena(int charge, int clash, float dt)
+        void Veil(float strength = 0, float line = 0, bool movie = false, Vector2 cue = default, float wash = 0)
         {
-            if (charge == 0 && exit <= 0 && (!canvas || !canvas.enabled)) return;
-            if (DuelVfxProfile.Reduced || clash > 0)
+            if (!canvas) return;
+            if (strength > 0 || line > 0 || cue != Vector2.zero || wash > 0)
+            {
+                Show(movie ? FilmOrder : -5);
+                veil.Set(strength, line, book, cue, wash);
+            }
+            else if (canvas.enabled) canvas.enabled = false;
+        }
+
+        // Cache only a screen position, never a screenshot or a bone reference.
+        // BookPlayback hides the arena before the first movie sample.
+        internal void Arena(int charge, int clash, float dt, bool first, CloudeView one, CloudeView two,
+            int firstFacing, int secondFacing, bool handFallback)
+        {
+            if (charge > 0 || clash > 0)
+            {
+                var caster = first ? one : two;
+                var point = clash > 0 ? (one.CastPoint + two.CastPoint) * .5f : caster.CastPoint;
+                Vector3 at = arenaLens.WorldToViewportPoint(point);
+                Rect bounds = arenaLens.rect;
+                origin = bounds.min + Vector2.Scale(bounds.size, new Vector2(at.x, at.y));
+                anchored = at.z > 0 && Visible(origin);
+                contest = clash > 0;
+                owner = first;
+                facing = first ? firstFacing : secondFacing;
+                book = !caster.Fish;
+            }
+            else
+            {
+                anchored = false;
+                if (exit <= 0 && (!canvas || !canvas.enabled)) return;
+            }
+            if (clash > 0)
             {
                 exit = 0;
                 Veil();
                 return;
             }
-            float strength = .15f * Mathf.SmoothStep(0, 1, Mathf.InverseLerp(4, 11, charge));
-            float release = exit / ExitFrames;
-            Veil(Mathf.Max(strength, .18f * release), line: .13f * release);
+            if (charge > 0) exit = 0;
+            if (exit > 0)
+            {
+                Return(FinisherCut.Ease(0, ExitFrames, exit));
+            }
+            else
+            {
+                float gather = DuelVfxProfile.Reduced ? 0 :
+                    FinisherCut.Ease(6, MatchController.ChargeDuration - 1, charge);
+                Veil(.38f * gather, cue: handFallback && anchored ? origin : default, wash: .085f * gather);
+            }
             exit = Mathf.Max(0, exit - dt * MatchRules.FramesPerSecond);
         }
 
-        // The first frame is solid black only after BookPlayback has finished
-        // capturing the stage or RicePlayback has acquired its own camera.
-        internal void Movie<T>(in T action, RawImage image, Camera lens) where T : IFinisherView
+        static bool Visible(Vector2 uv) => uv.x >= 0 && uv.x <= 1 && uv.y >= 0 && uv.y <= 1;
+
+        void Return(float weight)
+        {
+            float line = DuelVfxProfile.Reduced ? 0 : weight * .56f;
+            Veil(line, line, movie: true, wash: weight);
+        }
+
+        FinisherCut ShapeAt<T>(in T action, Vector2 target) where T : IFinisherView
+        {
+            bool first = action.PlayerCasting;
+            bool useAnchor = anchored && (contest || owner == first);
+            int sign = facing;
+            if (!useAnchor || contest)
+            {
+                var state = action.Snapshot;
+                sign = first ? state.Player.Facing : state.Rival.Facing;
+            }
+            if (sign == 0) sign = first ? 1 : -1;
+            Vector2 hand = useAnchor ? origin : new Vector2(.5f - .09f * sign, .63f);
+            if (!Visible(target)) target = book ? new Vector2(.22f, .72f) : new Vector2(.68f, .28f);
+            float aspect = Screen.width / (float)Mathf.Max(1, Screen.height);
+            return new FinisherCut(action.FinisherTick, book, hand, sign, target, aspect);
+        }
+
+        // The last live arena pose stays under the closing edges, including
+        // its HUD. Submit a covered frame BEFORE either expensive Begin call.
+        // A late confirmed join goes directly to its current reveal.
+        internal bool CoverArena<T>(in T action) where T : IFinisherView
+        {
+            int tick = action.FinisherTick;
+            if (tick > FinisherCut.Reveal || (coveredFrame >= 0 && Time.frameCount != coveredFrame)) return false;
+            book = action.BookCasting;
+            exit = tail = 0;
+            if (DuelVfxProfile.Reduced)
+                Veil(movie: true, wash: FinisherCut.Ease(0, FinisherCut.Seal, tick));
+            else
+            {
+                Show(FilmOrder);
+                veil.Open(ShapeAt(action, origin));
+            }
+            if (tick >= FinisherCut.Seal) coveredFrame = Time.frameCount;
+            return true;
+        }
+
+        internal void Movie<T>(in T action, BookPlayback folio, RicePlayback rice) where T : IFinisherView
         {
             int tick = action.FinisherTick;
             book = action.BookCasting;
             int remaining = (book ? MatchController.BookDurationTicks : MatchController.RiceDurationTicks) - tick;
             exit = 0;
-            tail = remaining is > 0 and <= ExitFrames;
-            if (DuelVfxProfile.Reduced || tick <= 0)
-            {
-                Clear();
-                return;
-            }
-            if (tick >= OpenEnd)
+            tail = Mathf.Clamp(ExitFrames + 1 - remaining, 0, ExitFrames);
+            if (tick >= FinisherCut.End)
             {
                 Unbind();
-                float weight = tail ? (ExitFrames + 1 - remaining) / (float)ExitFrames : 0;
-                Veil(.18f * weight, line: .13f * weight, movie: true);
+                Return(FinisherCut.Ease(0, ExitFrames, tail));
                 return;
             }
-            if (tick == 1)
+            if (DuelVfxProfile.Reduced)
             {
                 Unbind();
-                Veil(1, 1, movie: true);
+                Veil(movie: true, wash: 1 - FinisherCut.Ease(FinisherCut.Reveal, FinisherCut.RimLight, tick));
                 return;
             }
-            float progress = Mathf.InverseLerp(2, OpenEnd, tick);
-            float strength = 1 - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(3, OpenEnd, tick));
-            bool available = book ? fold && image : water && lens && ripple != null &&
-                lens.cameraType == CameraType.Game && lens.GetUniversalAdditionalCameraData().scriptableRenderer != null;
-            if (!available)
+            Vector2 target = book ? folio.TipViewport : rice.RimViewport(FinisherCut.Ease(19, 32, tick));
+            var opening = ShapeAt(action, target);
+            Show(FilmOrder);
+            veil.Open(opening);
+
+            if (tick <= FinisherCut.Reveal || tick >= FinisherCut.Open)
             {
                 Unbind();
-                float cover = 1 - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(1, 8, tick));
-                Veil(.57f * strength, cover, strength, true);
                 return;
             }
-            Veil();
-            var values = new Vector4(progress, strength, Mathf.SmoothStep(0, 1,
-                Mathf.InverseLerp(2, 8, tick)), 0);
+            var image = folio.Picture;
+            var lens = rice.Lens;
             if (book)
             {
+                if (!fold || !image) { Unbind(); return; }
                 if (registered || picture != image) Unbind();
-                fold.SetVector(Cut, values);
+                fold.SetVector(Cut, opening.axis);
+                fold.SetVector(Shape, new Vector4(opening.picture.x, opening.picture.y, opening.spread, 0));
                 if (picture != image)
                 {
                     picture = image;
@@ -128,8 +213,15 @@ namespace Cd.Duel
             }
             else
             {
+                if (!water || !lens || ripple == null || lens.cameraType != CameraType.Game ||
+                    lens.GetUniversalAdditionalCameraData().scriptableRenderer == null)
+                {
+                    Unbind();
+                    return;
+                }
                 if (picture || riceLens != lens) Unbind();
-                water.SetVector(Cut, values);
+                water.SetVector(Cut, opening.axis);
+                water.SetVector(Shape, new Vector4(opening.phase, opening.spread, opening.direction, 0));
                 if (registered) return;
                 riceLens = lens;
                 ripple.Lens = lens;
@@ -161,8 +253,10 @@ namespace Cd.Duel
         {
             Unbind();
             Veil();
-            exit = natural && tail && !DuelVfxProfile.Reduced ? ExitFrames : 0;
-            tail = false;
+            exit = natural ? tail : 0;
+            anchored = contest = false;
+            coveredFrame = -1;
+            tail = 0;
         }
 
         internal void Dispose()

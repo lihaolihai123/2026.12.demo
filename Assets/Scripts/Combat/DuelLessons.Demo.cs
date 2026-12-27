@@ -86,14 +86,21 @@ namespace Cd.Combat
             }
             if (Step == 11)
             {
-                Cue = tick < 65 ? "看对手的蓄力提示，准备格挡" :
-                    tick < 98 ? "按住 H    维持防御" : "格挡成功    约 167 点伤害降到 33 点";
-                return new InputFrame { Guard = tick >= 65 };
+                bool blocked = match.StoppedBy == FinisherStop.Blocked;
+                bool guard = blocked || match.ChargeTick >= 6;
+                Cue = blocked ? "格挡成功    约 167 点伤害降到 33 点" :
+                    guard ? "按住 H    维持防御" : "留意对手指尖的金光，准备格挡";
+                return new InputFrame { Guard = guard };
             }
             if (match.ClashTick > 0)
             {
                 Cue = match.ClashTick < MatchController.ClashTargetTick ? "等两圈重合" : "重合时点一次 J";
                 return new InputFrame { NormalPressed = match.ClashTick == MatchController.ClashTargetTick };
+            }
+            if (match.ChargeTick > 0)
+            {
+                Cue = PlayerFish ? "双掌聚水后自动发动    无需长按" : "指尖起墨后自动发动    无需长按";
+                return default;
             }
             const int start = 48, hold = 6;
             int elapsed = tick - start;

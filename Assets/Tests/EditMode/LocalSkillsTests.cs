@@ -135,7 +135,7 @@ namespace Cd.Combat.Tests
         [TestCase(false, true)]
         [TestCase(true, false)]
         [TestCase(true, true)]
-        public void FullMotionStartsOneCinematicAfterTwelveVulnerableTicks(bool book, bool rival)
+        public void FullMotionStartsOneCinematicAfterTheVulnerableWindup(bool book, bool rival)
         {
             bool fishLeft = book == rival;
             match.StartLocalMatch(fishLeft,!fishLeft);
@@ -158,11 +158,12 @@ namespace Cd.Combat.Tests
             Assert.AreEqual(1,match.ChargeTick);
             Assert.AreEqual(!rival,match.ChargingPlayer);
             int clock = S.RemainingFrames;
-            Wait(10);
-            Assert.AreEqual(11,match.ChargeTick);
+            Assert.AreEqual(27, MatchController.ChargeDuration);
+            Wait(MatchController.ChargeDuration - 2);
+            Assert.AreEqual(MatchController.ChargeDuration - 1,match.ChargeTick);
             Assert.AreEqual(0,match.FinisherTick);
             match.Tick(default);
-            Assert.AreEqual(clock-11,S.RemainingFrames);
+            Assert.AreEqual(clock-(MatchController.ChargeDuration - 1),S.RemainingFrames);
             Assert.AreEqual(0,match.ChargeTick);
             Assert.AreEqual(1,match.FinisherTick);
             Assert.AreEqual(book,match.BookCasting);
@@ -287,7 +288,7 @@ namespace Cd.Combat.Tests
             Assert.AreEqual(close ? 1 : 0,hits.Count);
             Assert.AreEqual(close ? 1 : 0,match.ChargeTick);
             Assert.AreEqual(close ? 0 : 100,S.Player.Token);
-            Wait(11);
+            Wait(MatchController.ChargeDuration - 1);
             Assert.AreEqual(close ? 1 : 0,match.FinisherTick);
         }
 
@@ -297,13 +298,14 @@ namespace Cd.Combat.Tests
             Lesson(9);
             Wait(25,Right,Left);
             Command();
-            Wait(6);
+            Wait(MatchController.ChargeDuration - 6);
             match.Tick(default,Jab);
             Wait(3);
-            Assert.AreEqual(11,match.ChargeTick);
+            Assert.AreEqual(MatchController.ChargeDuration - 1,match.ChargeTick);
             match.Tick(default);
             Assert.AreEqual(0,match.ChargeTick);
             Assert.AreEqual(0,match.FinisherTick);
+            Assert.AreEqual(FinisherStop.Interrupted, match.StoppedBy);
             Assert.AreEqual(0,S.Player.Token);
             Assert.AreEqual(490,S.Player.Hp);
             Assert.AreEqual(500,S.Rival.Hp);
@@ -387,7 +389,8 @@ namespace Cd.Combat.Tests
             Assert.AreEqual(0,S.Player.Token);
             Assert.AreEqual(clashes ? 0 : 100,S.Rival.Token);
             if (clashes) return;
-            match.Tick(default);
+            Assert.AreEqual(1 + delay, match.ChargeTick);
+            Wait(MatchController.ChargeDuration - 1 - delay);
             Assert.AreEqual(1,match.FinisherTick);
             Assert.IsTrue(match.PlayerCasting);
         }
@@ -547,7 +550,7 @@ namespace Cd.Combat.Tests
                 match.CompleteFinisher();
             }
             Step(11);
-            for (int i=0;i<100 && !guide.Passed;i++) Tick(match.ChargeTick > 0 ? Guard : default);
+            for (int i=0;i<90+MatchController.ChargeDuration && !guide.Passed;i++) Tick(match.ChargeTick > 0 ? Guard : default);
             Assert.AreEqual(466.67,S.Player.Hp,.001);
             Step(12);
             for (int i=0;i<=3;i++) Tick(FinisherCommand.Perform(i,1,true,1));

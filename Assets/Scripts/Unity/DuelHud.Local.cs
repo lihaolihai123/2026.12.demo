@@ -190,7 +190,7 @@ namespace Cd.Duel
             bool rightward = guide.PlayerFish == (state.Player.Facing > 0);
             // The recognizer resets to zero as soon as a command is accepted.
             // Keep the confirm highlighted through the charge instead of
-            // pointing back at the first down input during those twelve ticks.
+            // pointing back at the first down input during the windup.
             int progress = !demo && !guide.Retry && state.Player.Token < MatchRules.MaxEnergy ? ConfirmStep : guide.MotionIndex;
             string down = pad ? "↓" : "S";
             string diagonal = pad ? rightward ? "↘" : "↙" : rightward ? "S+D" : "S+A";

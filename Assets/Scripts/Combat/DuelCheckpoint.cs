@@ -13,7 +13,7 @@ namespace Cd.Combat
         public MatchPhase Phase;
         internal FinisherCommand PlayerMotion, RivalMotion;
         internal int StopUntil;
-        // The longest film is 924 ticks, the contest 150, the windup 12.
+        // The longest film is 924 ticks, the contest 150, the windup 27.
         internal ushort FilmTick;
         internal byte WindupTick, ContestTick;
         internal sbyte P1Error, P2Error;

@@ -18,6 +18,7 @@ namespace Cd.Duel
         BookProjection drawing, wide;
         RenderTexture output;
         internal RawImage Picture { get; private set; }
+        internal Vector2 TipViewport => take.TipViewport;
         GameObject overlay;
         AudioSource sound;
         int oldMask;

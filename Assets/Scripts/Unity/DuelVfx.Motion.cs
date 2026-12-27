@@ -83,7 +83,7 @@ namespace Cd.Duel
             if (charge > 0)
             {
                 trail.Clear();
-                Windup(view, f, charge);
+                if (charge < MatchRules.FinisherChargeFrames) Windup(view, f, charge);
                 return;
             }
             if (f.State != FighterStateType.Attack || f.Move is MoveId.None or MoveId.Finisher ||
@@ -149,50 +149,6 @@ namespace Cd.Duel
             draw.Line(O, end, .038f * fade, .021f * fade, Fade(Cyan, fade), Fade(Cyan, .8f * fade));
             draw.Line(O, end, .017f * fade, .008f * fade, Fade(Pearl, fade), Fade(Foam, fade));
             if (!trail.clipped) draw.Slash(end, Y, .081f, .093f, .018f, Fade(Cyan, fade));
-        }
-
-        void Windup(CloudeView view, in FighterSnapshot f, int tick)
-        {
-            bool water = view.Fish;
-            float u = Mathf.Clamp01(tick / 11f);
-            float phase = tick * (water ? 7 : 4);
-            float r = .064f + .076f * u;
-            Vector3 p = water ? view.Palms : view.PenTip;
-            p.z = 0;
-            draw.At(p, f.Facing);
-            if (water)
-            {
-                for (int i = -1; i <= 1; i += 2)
-                {
-                    float v = i * phase + (i == 1 ? 0 : 180);
-                    draw.Arc(O, r + .17f * (1 - u), r, v, 146, .017f * u, Cyan);
-                    Vector2 drop = Axis(v) * r * 1.22f;
-                    draw.Halo(drop, .036f, .047f, Foam);
-                }
-                draw.At(Floor(f), f.Facing);
-                draw.Arc(O, .25f + .21f * u, .06f, 0, 360, .012f, Fade(Cyan, .73f * u), 24, false);
-            }
-            else
-            {
-                float line = .16f + .34f * u;
-                Vector2 tip = Axis(48) * (.07f + .07f * u);
-                draw.Slash(O, Axis(48), line * .55f, r * 1.2f, .031f, Ink);
-                draw.Slash(O, Axis(48), line * .51f, r, .009f, Gold);
-                if (u > .33f)
-                {
-                    Vector2 back = new(-line * 1.56f, line * .49f);
-                    Vector2 corner = new(-line * .9f, -line * .19f);
-                    draw.Line(back, corner, .003f, .023f * u, Ink, Ink);
-                    draw.Line(corner, tip, .019f * u, .003f, Ink, Gold);
-                    draw.Line(back, tip, .009f * u, 0, Fade(Pearl, .72f), Gold);
-                }
-            }
-            if (!reduced)
-            {
-                draw.At(p);
-                draw.Halo(O, r, r, Fade(water ? Cyan : Gold, .64f * u));
-                draw.Slash(O, Axis(phase), .077f, .101f, .013f * u, Pearl);
-            }
         }
     }
 }

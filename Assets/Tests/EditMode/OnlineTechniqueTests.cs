@@ -137,8 +137,15 @@ namespace Cd.Combat.Tests
             open.Player.Token = MatchRules.MaxEnergy;
             pair.Host.RestoreOnline(open);
             for (int tick = 0; tick <= FinisherCommand.DirectionCount; tick++)
-                pair.Tick(Guard, FinisherCommand.Perform(tick, 1, true, 1));
-            pair.Wait(MatchController.ChargeDuration - 1, Guard);
+                pair.Tick(host: FinisherCommand.Perform(tick, 1, true, 1));
+            // Restore the final visible frame on a fresh replica. A guard
+            // pressed only on the release tick must still stop the film.
+            pair.Wait(MatchController.ChargeDuration - 2);
+            var winding = pair.Host.CaptureOnline();
+            Assert.AreEqual(26, winding.ChargeTick);
+            Assert.AreEqual(0, winding.FinisherTick);
+            Assert.IsTrue(winding.ChargingPlayer);
+            pair.Tick(Guard);
             var blocked = pair.Host.CaptureOnline();
             Assert.AreEqual(FinisherStop.Blocked, blocked.StoppedBy);
             Assert.IsTrue(blocked.StoppedPlayer);

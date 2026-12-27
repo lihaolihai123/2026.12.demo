@@ -39,7 +39,7 @@ namespace Cd.Duel
 
         internal enum Cue : byte
         {
-            Light, Drive, Heavy, Block, Parry, Break, Clash, Land, Fall, Slide, Burst, Rise, Interrupt
+            Light, Drive, Heavy, Block, Parry, Break, Clash, Land, Fall, Slide, Burst, Rise, Interrupt, Scatter
         }
 
         internal static Cue Result(in CombatEvent e) => e.Kind switch
@@ -61,7 +61,7 @@ namespace Cd.Duel
         {
             Cue.Light or Cue.Land => 8,
             Cue.Drive or Cue.Block => 11,
-            Cue.Parry or Cue.Slide or Cue.Interrupt => 12,
+            Cue.Parry or Cue.Slide or Cue.Interrupt or Cue.Scatter => 12,
             Cue.Heavy => 15,
             Cue.Clash or Cue.Fall => 16,
             Cue.Break or Cue.Burst => 18,

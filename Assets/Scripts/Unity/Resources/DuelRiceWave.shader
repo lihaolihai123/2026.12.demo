@@ -2,7 +2,8 @@ Shader "Hidden/Duel/RiceWave"
 {
     Properties
     {
-        _DuelCut ("Time, intensity, reveal", Vector) = (1, 0, 1, 0)
+        _DuelCut ("Pivot, slope, strength", Vector) = (0.5, 0.5, 0, 0)
+        _DuelShape ("Phase, spread, facing", Vector) = (0, 0, 1, 0)
     }
     SubShader
     {
@@ -18,35 +19,40 @@ Shader "Hidden/Duel/RiceWave"
             #include "Packages/com.unity.render-pipelines.core/Runtime/Utilities/Blit.hlsl"
             CBUFFER_START(UnityPerMaterial)
             float4 _DuelCut;
+            float4 _DuelShape;
             CBUFFER_END
 
             half4 WaveFragment(Varyings i) : SV_Target
             {
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
-                float2 size = max(_ScreenParams.xy, 1);
-                float2 scale = size / min(size.x, size.y);
-                float2 viewport = max(abs(_BlitScaleBias.xy), .0001);
                 float2 uv = DYNAMIC_SCALING_REMOVE_SCALEBIAS(i.texcoord);
-                float2 p = (uv - .5) * scale;
-                float r = length(p);
-                float2 direction = p / max(.0001, r);
-                float power = _DuelCut.y;
-                float reveal = _DuelCut.z;
-                float radius = .064 + (.86 - .28 * _DuelCut.x) * _DuelCut.x;
-                float d = r - radius;
-                float envelope = exp2(-112 * d * d);
-                float slope = cos(d * 59) * envelope;
-                float2 shifted = uv + direction * slope * power * (12.0 / 1080.0) / scale;
-                float2 guard = .5 * abs(_BlitTexture_TexelSize.xy) / viewport;
+                // The overlay is bottom-left based, independent of the graphics API.
+                #if UNITY_UV_STARTS_AT_TOP
+                    float y = 1 - uv.y;
+                    const float dy = -1;
+                #else
+                    float y = uv.y;
+                    const float dy = 1;
+                #endif
+                float dx = uv.x - _DuelCut.x;
+                float x = dx * _DuelShape.z;
+                float phase = _DuelShape.x;
+                float swell = .068 * sin(8.1*x - phase) + .027 * sin(18*x + 1.3*phase);
+                float centre = _DuelCut.y + dx * _DuelCut.z + swell;
+                float d = y - centre;
+                float depth = _DuelShape.y - abs(d);
+                // Displace only a thin band behind each crest, never the whole face.
+                float power = _DuelCut.w;
+                float slope = cos(61 * depth) * exp2(-284 * depth * depth) * power;
+                float shortSide = min(_ScreenParams.x, _ScreenParams.y);
+                float delta = sign(d) * slope * (12.0 / 1080.0) * shortSide / max(1, _ScreenParams.y);
+                float2 shifted = uv + float2(0, dy * delta);
+                float2 guard = .5 * abs(_BlitTexture_TexelSize.xy) / max(abs(_BlitScaleBias.xy), .0001);
                 float2 sampleUV = DYNAMIC_SCALING_APPLY_SCALEBIAS(clamp(shifted, guard, 1 - guard));
                 half4 scene = SAMPLE_TEXTURE2D_X(_BlitTexture, sampler_LinearClamp, sampleUV);
-                float exposure = smoothstep(0, 1, reveal * 1.55 - .54 * saturate(r));
-                float crest = exp2(-364 * abs(d));
-                float foam = exp2(-139 * abs(d + .033));
-                float skim = .23 + .77 * saturate(.58 - dot(direction, float2(.42, .71)));
-                half3 result = lerp(half3(.001, .006, .017), scene.rgb, exposure);
-                result += half3(.163, .727, .98) * power * (crest * (.43 + skim) + .23 * foam + .069 * envelope);
-                return half4(result, scene.a);
+                float glint = exp2(-135 * abs(depth - .014)) + .47 * exp2(-153 * abs(depth - .037));
+                scene.rgb += half3(.09, .56, .77) * glint * power;
+                return scene;
             }
             ENDHLSL
         }

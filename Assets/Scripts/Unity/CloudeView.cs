@@ -40,6 +40,7 @@ namespace Cd.Duel
         internal Vector3 Palms => wristL && wristR ? (wristL.position + wristR.position) * .5f
             : root.position + Vector3.up * 1.12f;
         internal Vector3 PenTip => penTip ? penTip.position : wristL ? wristL.position : Palms;
+        internal Vector3 CastPoint => Fish ? Palms : PenTip;
 
         // This point is used for strokes only. Don't use animated bones
         // to extend the simulation's reach or to decide whether a move hit.

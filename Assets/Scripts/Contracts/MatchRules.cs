@@ -6,6 +6,7 @@ namespace Cd.Combat
     public sealed class MatchRules
     {
         public const int FramesPerSecond = 60;
+        public const int FinisherChargeFrames = 27;
         public const double StepSeconds = 1.0 / FramesPerSecond;
         public static MatchRules Default { get; } = new MatchRules();
         public static MatchRules LocalDuel { get; } = LocalArena(3.25);

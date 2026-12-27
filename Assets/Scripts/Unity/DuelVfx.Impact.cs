@@ -16,8 +16,11 @@ namespace Cd.Duel
         {
             float t = Mathf.Clamp01(fx.age / fx.duration);
             draw.At(fx.point, fx.sign);
+            if (fx.move == MoveId.Finisher && fx.cue is Cue.Block or Cue.Break or Cue.Parry)
+                SplitAtGuard(fx, t);
             switch (fx.cue)
             {
+                case Cue.Scatter: Scatter(fx, t); break;
                 case Cue.Block: Shield(fx, t); break;
                 case Cue.Break: Shatter(fx, t); break;
                 case Cue.Parry: Deflect(fx, t); break;

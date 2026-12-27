@@ -13,7 +13,7 @@ namespace Cd.Duel
         [SerializeField] InfiniteRice.RiceFinisher riceFinisher;
         RicePlayback rice;
         BookPlayback book;
-        bool showingFinisher;
+        bool showingFinisher, resampleArena;
         DuelLessons lessons;
         float lessonDelay;
         [SerializeField] AudioClip battleMusic;
@@ -178,6 +178,7 @@ namespace Cd.Duel
             if (!natural || showingFinisher) transition?.Clear(natural);
             if (!showingFinisher) return;
             showingFinisher = false;
+            resampleArena = true;
             book?.Close();
             rice?.Close();
         }
@@ -236,8 +237,7 @@ namespace Cd.Duel
             if (standaloneMusic) standaloneMusic.Play(battleMusic, .64f);
             effects.Reset();
             vfx.Reset();
-            one.ResetMotion();
-            two.ResetMotion();
+            ResetArenaPoses();
             if (nextRound) match.StartRound();
             else
             {
@@ -521,8 +521,7 @@ namespace Cd.Duel
                 impactOnOne = impactOnTwo = null;
                 localFraming = default;
                 padFeedback.Stop();
-                one.ResetMotion();
-                two.ResetMotion();
+                ResetArenaPoses();
                 effects.Reset();
                 vfx.Reset();
                 lastFirstHit = lastSecondHit = 0;
@@ -716,8 +715,18 @@ namespace Cd.Duel
             }
         }
 
+        void ResetArenaPoses()
+        {
+            one.ResetMotion();
+            two.ResetMotion();
+            resampleArena = false;
+        }
+
         void Present(float dt, MatchSnapshot? predicted = null, float? hostTick = null, float? hostActionFrame = null)
         {
+            // The stage skipped hundreds of film ticks. Re-enter on the real
+            // post-film pose, without interpolating from an old casting hand.
+            if (resampleArena) ResetArenaPoses();
             // Position, facing and swing cues follow prediction. HUD, score and contact effects
             // are driven exclusively by the confirmed frame in ShowNetworkFrame.
             var visual = predicted ?? State;

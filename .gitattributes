@@ -29,6 +29,7 @@
 *.inputactions          unity-json
 *.shadergraph           unity-json
 *.shadersubgraph        unity-json
+Assets/Scripts/FighterMotion/Resources/*.json unity-json
 
 # Unity UI Toolkit files
 *.tss                   text diff=css linguist-language=css

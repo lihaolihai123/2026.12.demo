@@ -45,7 +45,7 @@
 | 演出 T1 | 原场景采集或演出相机初始化后切黑一帧。收到较晚的确认帧时直接进入对应进度 |
 | T2–11 | 「恕不续写」沿金色书脊打开，短边 1080 像素时折痕位移上限 8 像素。「无量白饭」产生向外扩散的折射波，位移上限 12 像素 |
 | T12 起 | 完全移除入场转场。克劳德 T394 结算、T590 结束。大肥鱼 T834 结算、T924 结束 |
-| 结束前后各 4 帧 | 轻微暗角衔接战场。跳过、重开、断线、卸载或异常退出时直接清除 |
+| 结束前后各 4 帧 | 轻微暗角衔接战场。回场时按最新快照重取双人姿势，避免残留蓄势动作。跳过、重开、断线、卸载或异常退出时直接清除 |
 
 [FinisherTransition](../Assets/Scripts/Unity/FinisherTransition.cs) 读取 `IFinisherView`。克劳德使用 [BookPlayback](../Assets/Scripts/Unity/BookPlayback.cs) 已采集好的 16∶9 画面，只在 RawImage 上应用 [折页材质](../Assets/Scripts/Unity/Resources/DuelBookFold.shader)。大肥鱼只对 [RicePlayback](../Assets/Scripts/Unity/RicePlayback.cs) 当前演出镜头登记 URP 通道，透明物之后和后处理之前采样 [水波](../Assets/Scripts/Unity/Resources/DuelRiceWave.shader)。当前颜色与输出分离，后续通道读取替换的颜色句柄。普通战斗不登记这个通道。移动平台、低着色器档或缺少对应着色器时，用无输入拦截的 [几何遮罩](../Assets/Scripts/Unity/DuelVeil.cs) 代替折射。完整档保留 T1 切黑。菜单画布排序 200，始终位于演出和遮罩上方。
 

@@ -2,6 +2,12 @@
 
 在 Unity 6000.3.30f1 打开 [SunsetShrine.unity](../Assets/Scenes/SunsetShrine.unity)，点击 Play，再点一下 Game 窗口。主相机上的 Cloude Duel 在运行时生成两名角色。场景使用 Input System，默认本地双人。
 
+## 战斗特效
+
+从 [主菜单](../Assets/Scenes/MainMenu.unity) 进入本地双人或电脑陪练。刺拳命中出现暖金短屑，格挡出现青色月牙，精准格挡收成金白交叉线，破防时护盾碎裂。空格脉冲沿双方接触处收住。进入新手教学按 **F4** 直达终结技示范，切到下一课看另一角色。克劳德以金线折页开场，大肥鱼以水波折射开场。
+
+在 **系统设置 → 减弱特效** 中关闭新增切黑、扭曲与挥击拖尾，保留招式和攻防结果。详见 [对战接触特效与终结技转场](CombatFeedback.md)。
+
 ## 切换角色
 
 直接打开下列场景时，默认由 P1 操控大肥鱼，P2 操控克劳德。按 **F2** 切换 P1，按 **F3** 切换 P2 或电脑陪练。换人会重开整场并清空比分，允许双方选同一角色。按 **R** 或 **Tab** 时保留当前角色。要修改场景的默认阵容，在主相机的 Cloude Duel 组件中勾选或取消对应的 P1 Big Fish、P2 Big Fish。
@@ -159,7 +165,7 @@ U 可将地面对手短暂打起，试试 U → I 或 K → U → 空格。常�
 | `P1`、`P2` → `Super` | 十段蓝条、爆气倒计时、终结技与追击提示 |
 | `P1`、`P2` → `Move feedback`、`Hit streak` | 最近招式、命中结果、连续命中数和伤害 |
 | `Clock`、`Match mode` | 倒计时、对战模式和快捷键 |
-| `Battle FX` | 命中、格挡、脉冲及突破进度 |
+| `Battle FX` | 结果文字与突破进度。原命中、格挡、脉冲图形用于兼容模式 |
 | `Round intro`、`Pause`、`Result` | 开场、暂停按键表和结算 |
 
 条形和斜框使用 Image 加 [DuelShape](../Assets/Scripts/Unity/DuelShape.cs)。在 Image 调顶部颜色，在 Duel Shape 调底色、左右斜度、分段数、间距和填充量。预览隐藏面板时，临时启用对象或将 Canvas Group 的 Alpha 改为 1，查看后恢复。运行时 [DuelHud](../Assets/Scripts/Unity/DuelHud.cs) 根据战斗状态更新数值。根节点的 Left、Right 字段保存组件引用，替换整个节点后需重新绑定。默认文字在运行时优先使用系统 Impact 和微软雅黑，若在 Text 中另选字体则保留该选择。

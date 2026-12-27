@@ -147,11 +147,14 @@
 |---|---|---|
 | [菜单](../Assets/Scripts/Menu) | `DuelMenu.cs` 管页面、加载和离场。`DuelMenu.Home.cs` 管首页、好友码、选项、按键表和剧情。`DuelMenu.Controls.cs` 管键盘与广场。`DuelMenu.Pads.cs` 和 `DuelMenu.OnlinePads.cs` 管手柄导航、线上输码与结算。`DuelMenu.PadOptions.cs` 管手柄设置。`DuelMenu.Versus.cs` 管选角、地图、暂停与结算。`MenuCanvas.cs` 构建运行时 UI | 新地图需同步 Scenes、MapNames、MainMenu 的 maps 图片、构建列表与场景引用。联网地图编号从 1 开始，0 已停用。增加第三角色还要改角色编号校验、布尔选角、HUD 和骨架分发 |
 | 陪练与教学 | `DuelControls.Spar` 根据距离、节奏、资源和连段输出输入帧。`LessonDemo.cs` 和 `DuelLessons.Demo.cs` 提供 13 课角色示范，`DuelLessons.cs` 用状态与接触判断进度，`CloudeDuel.LessonInput` 管示范、重练、跳课和退出 | 演示与练习分开重置。示范时的伤害、能量和命中不计入练习成绩 |
-| [战斗 UI](../Assets/Scripts/Unity) | `DuelHud.cs` 处理血条、防御、能量、连击、计时、开局、结算和冲击效果。`DuelHud.Local.cs` 管爆气、冷却、教学提示。`DuelShape.cs` 生成斜边分段条 | `Effects` 仅在 Ultimate 的 `12 ≤ ActionFrame < 35` 显示光束。实际有效帧为 18–24，伤害还要满足距离和高度。见光束不代表已命中 |
+| [战斗 UI](../Assets/Scripts/Unity) | `DuelHud` 处理血条、防御、能量、连击、计时和结算。`DuelHud.Local` 管爆气、冷却、教学提示。`DuelShape` 生成斜边分段条 | HUD 保留结果文字，原火花、光束和落地效果用于兼容模式 |
+| [战斗交互特效](CombatFeedback.md) | `DuelVfx` 按确认事件和双人姿势生成接触点。`DuelStrokes` 绘制挥击、命中、防御、脉冲、落地与能量。`DuelVfxProfile` 保存颜色、时长和减弱档 | 脉冲在 ActionFrame 12–34 显示，18–24 可命中。挥空没有命中火花。角力、互击和满蓝对拼按各自结果处理 |
 | 音效与音乐 | `DuelSoundBank.cs` 保存资源引用，`DuelEffects.Observe` 可提前发出挥击声，`DuelEffects.Contact` 按结果播命中与格挡声。`DuelMusic.cs` 用两个 AudioSource 交叉淡化并保存音量 | 网络回滚可能重复经过同一攻击帧。新增命中提示应接确认事件，挥击预示才跟随预测 |
 | 场地与相机 | `CloudeDuel.Present` 处理震动、透视视角和脚下光圈。`CablewayFraming.cs` 为透视场地贴墙与跳跃留画面空间。`AutumnGorgeMotion.cs` 驱动缆车、门、无人机、落叶和冲击风。[ArenaAnimationPlayer.cs](../Assets/Scripts/Unity/ArenaAnimationPlayer.cs) 在神社、赛博竞技场和罗马斗兽场按各组循环长度采样 GLB 环境动画 | `ArenaFooting.shader` 读脚位与光圈强度，`Gorge.shader / GorgeSiding.hlsl` 画峡谷。两份 `FootShadow.shader` 用于排练。旧角色材质还有 BigFishDuel、Bloomers、CloudeMarigold |
 
 ### 本地与联机终结技
+
+[转场控制](../Assets/Scripts/Unity/FinisherTransition.cs) 按确认的前摇、对拼和演出时刻采样。前摇只压暗边缘，进入原片后才切黑和扭曲。克劳德的折页面直接使用演出纹理，大肥鱼的水波只作用于该段演出相机。参见 [转场帧表、独立开关与检查项](CombatFeedback.md#两段终结技)。
 
 [FinisherCommand.cs](../Assets/Scripts/Combat/FinisherCommand.cs) 识别一次下前或下后及确认键。先输入下，再转到正确的斜方向或水平方向即可确认，支持原双次输入。[MatchController.Finisher.cs](../Assets/Scripts/Combat/MatchController.Finisher.cs) 根据朝向、能量和行动状态决定能否开始 12 帧前摇。有效发动时扣满蓝。前摇期仍处理普通攻击、移动和格挡，格挡承受 20% 终结技伤害。两人相隔不超过 9 帧发动时，按各自第一次刺拳距离目标帧的绝对误差判胜。仅对拼和演出冻结常规对局计时。完整演出的命中时点由 `MatchController` 驱动，伤害为最大生命值的三分之一。
 
@@ -187,6 +190,7 @@ Unity Test Runner 的 EditMode 用例集中在 [Assets/Tests/EditMode](../Assets
 | 本地手感、能力与进阶操作 | LocalResponseTests、LocalSkillsTests、LocalTechniqueTests |
 | 联机输入、回滚、协议布局与远端显示 | OnlineResponseTests、OnlineTechniqueTests、CheckpointTests、DuelRollbackTests、RemotePlaybackTests |
 | 战斗动画、预制体与骨骼 | BattleMotionTests、SheetMotionTests、ImpactResponseTests、ContinuityTests、ClothDynamicsTests、SurfaceContactTests、FighterAssetTests、[BigFishMotionTests](../Assets/BigFishMotion/Tests/BigFishMotionTests.cs)、[CloudeMotionTests](../Assets/CloudeMotion/Tests/CloudeMotionTests.cs) |
+| 实战特效与终结技 | PlayMode 的 [DuelLiveMotionTest](../Assets/Tests/SheetPlayback/DuelLiveMotionTest.cs) 在神社场景检查刺拳、格挡与渲染器复用。转场、弱化选项与双端检查参见 [人工复核](CombatFeedback.md#人工复核) |
 | 菜单、场景、音乐和排位 | MenuAssetTests、DuelMusicTests、RankLadderTests |
 
 ### 构建、联调与更新

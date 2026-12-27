@@ -1,6 +1,6 @@
 {
     "name": "Cd.FighterMotion",
     "rootNamespace": "Cd.Duel",
-    "references": ["Cd.Combat.Contracts", "BigFish.Motion", "Cloude.Motion"],
+    "references": ["Cd.Combat.Contracts"],
     "autoReferenced": true
 }

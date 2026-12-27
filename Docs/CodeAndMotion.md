@@ -1,6 +1,6 @@
 # 2026.12.demo 代码机制与动画切换索引
 
-基线为 `main` 的 `bb1b627`，Unity 6000.3.30f1。按当前磁盘上的源码、场景引用、配置和测试用例整理。未运行 Unity 或双端实测。换分支或更新项目后，先核对场景绑定和下表入口。
+原索引基线为 `bb1b627`，战斗动作与表现章节已跟进 `51206c5` 和动作库 `ac5eac8` 的合并版本，Unity 6000.3.30f1。按当前磁盘上的源码、场景引用、配置和测试用例整理。未运行 Unity 或双端实测。换分支或更新项目后，先核对场景绑定和下表入口。
 
 **最重要的分工**　战斗逻辑决定能否出招、角色位置、命中和伤害。角色动画读取战斗快照，按动作帧采样骨骼。联机时房主确认战果，客机可提前显示动作。画面上的拳头、光束和镜头震动都不会自行扣血。
 
@@ -13,7 +13,7 @@
 | 改伤害、距离、有效帧、打击停顿 | [Strike.cs](../Assets/Scripts/Contracts/Strike.cs) 的 `Get`、`DamageFor`、`HitStopTicks` | [Fighter.cs](../Assets/Scripts/Combat/Fighter.cs) 的 `Contact / Receive / Confirm` 及连击倍率 |
 | 改方向技、冲刺、跳追、精准格挡 | [Fighter.Local.cs](../Assets/Scripts/Combat/Fighter.Local.cs) | 文件名带 Local，联机也执行。连段路线看 [ComboChain.cs](../Assets/Scripts/Combat/ComboChain.cs) |
 | 改血量、能量、突破、回合 | [MatchRules.cs](../Assets/Scripts/Contracts/MatchRules.cs)、`Fighter.Advance / AttackWith / Confirm` | [MatchController.cs](../Assets/Scripts/Combat/MatchController.cs) 负责开局、换局和胜负 |
-| 动作选错、衔接生硬、受击没切换 | [FighterMotion.cs](../Assets/Scripts/FighterMotion/FighterMotion.cs) 的 `Select / Phase / Apply` | 先看快照里的 `State / Move / ActionFrame`。选对动作但姿势不对，再看第 4 节 |
+| 动作选错、衔接生硬、受击没切换 | [FighterMotion.cs](../Assets/Scripts/FighterMotion/FighterMotion.cs) 的 `StrikeId / Select / Apply` | 先看快照里的 `State / Move / ActionFrame`。选对动作但姿势不对，再看第 4 节 |
 | 改联机、回滚和卡顿 | [DuelMovement.cs](../Assets/code/Networking/DuelMovement.cs)、[DuelMovementSession.cs](../Assets/code/Networking/DuelMovementSession.cs) | 区分房主模拟、客机预测和对手画面平滑，见第 5 节 |
 | 改菜单、地图、镜头、血条、特效、终结技 | [DuelMenu.cs](../Assets/Scripts/Menu/DuelMenu.cs)、[CloudeDuel.cs](../Assets/Scripts/Unity/CloudeDuel.cs)、[DuelHud.cs](../Assets/Scripts/Unity/DuelHud.cs) | 见第 2、6 节。改完按第 7 节选回归测试 |
 
@@ -79,63 +79,50 @@
 
 ### 状态与动作对照
 
-下表按 `FighterMotion.Select` 和 `Apply` 整理。列内是可直接搜索的 `MotionId`。按键以 P1 为例，前后方向相对角色朝向。
+对战使用 [基础动作](../Assets/Scripts/FighterMotion/Resources/CombatSheets.json) 和 [实战扩展](../Assets/Scripts/FighterMotion/Resources/DuelTechniques.json)。下列 ID 可在 **Tools → 战斗动作 → 双人逐帧校对** 中搜索。左右换边旋转模型子对象，脚底世界坐标始终来自快照。
 
-| 战斗状态或条件 | 大肥鱼 | 克劳德 | 切换依据 |
+| 战斗状态 | 对应动作 | 到下一阶段的条件 |
+|---|---|---|
+| Idle / Move | M01、M02、M03 | 前后方向相对于面朝方向，步态按实际位移循环 |
+| Dash / Backstep | D_Dash、D_Back | 前冲 17 帧，后撤 19 帧，允许中途取消 |
+| Crouch / Jump | M05–M07、J02–J08 | 先取起跳方向，再取上升、顶点与下降。空拳、空踢落地分别用 J09、J13 |
+| Guard / Parry | G01、G02、G10 防守方、G12、D_Parry | 普通承压读取 GuardImpactFrame，精准格挡可立即转接合法反击 |
+| Breakthrough | E04、E04_T、E05、E06 或 E07 | 成功、主动退出、实际受击分开处理 |
+| High / Body / Low | H01、H03_B、H02、H_Shin | 蹲姿受击另取低位版本 |
+| GuardBreak | H08 | 保持站立失衡，留出追击时间 |
+| Launch / Air | H05A 或 H09 → H07 | 跟随快照 Y 下落，到最后七帧转入肩背触地 |
+| Slam / Knockdown | H10、H10_L 或 H07 | 下砸取实际初始高度，击倒从地面起势 |
+| KnockedDown / GettingUp | H07 → H11 → H12 | 12 帧倒地，18 帧起身 |
+| Dead / 回合胜者 | H07 → X03、X04 | KO 后保持，获胜一方在 0.18 秒后收势 |
+
+| P1 输入 | 大肥鱼 MoveId 与动作表 | 克劳德 MoveId 与动作表 | 未爆气首发 / 追击起手 |
 |---|---|---|---|
-| 待机 Idle | Breathe | Breathe | 呼吸等细节读取时钟 |
-| 行走 Move | StepIn / StepOut | StepIn / StepOut | `Direction == Facing` 前进，否则后退，按各自步态长度循环 |
-| 换边 | Pivot | Pivot | 仅未结束且待机或行走时，朝向改变触发 10 Tick 转身。进入其他状态立即退出 |
-| Dash / Backstep | Rush / Retreat | Rush / Retreat | 双击前 / 后 |
-| Jump / Crouch | Hop / Duck | Hop / Duck | 跳跃同步飞行进度，蹲下后保持姿势 |
-| Guard / Breakthrough | Cover / LowCover | Cover / LowCover | 普通防御与突破蓄力分别取不同姿势 |
-| 挡住攻击 / 精准格挡 Parry | GuardImpact / GuardImpact | GuardImpact / Parry | 普通格挡的 `GuardImpactFrame` 为 1–14 时表现冲击。大肥鱼精准格挡复用冲击动作，采样进度不同 |
-| HitStun | Stagger | Stagger | 普通受击按硬直时长缩放 |
-| 长硬直，例如破防 | Down → Recover | Down → Recover | `StunTicks` 大于脉冲的硬直值时，前约 43% 倒地，随后起身。调整脉冲硬直也会影响这个分支 |
-| Dead / 小局胜者 | Down / Proud | Down / Salute | 死亡优先，胜者在结算 0.18 秒后切换。超时落败但仍有血的角色不强制进入 Dead |
+| J | Normal → A01L、A01R、A01T、D_Push | Normal → A01L、A01R、A01T、D_Finish | 5 / 4，第三和第四拳为 5、6 |
+| K | Kick → B01 | 同左 | 8 / 5 |
+| U | Heavy → A02、A02L | 同左 | 10 / 6 |
+| I | Roundhouse → B02 | 同左 | 14 / 7 |
+| 空格 | Ultimate → Pulse | 同左 | 10 / 6 |
+| 前 + J | BodyRush → D_Rush | Lunge → D_Lunge | 11 / 8，10 / 7 |
+| 下 + J | Hammer → D_Hammer | Elbow → D_Elbow | 13 / 9，7 / 5 |
+| 下 + K | ShinTap → D_Tap | Sweep → D_Sweep | 7 / 5，12 / 8 |
+| 空中 J | AirPunch → D_Dive | AirPunch → D_Palm | 6 / 5 |
+| 空中 K | AirKick → D_DoubleKick | AirKick → D_Side | 8 / 6 |
+| 满蓝指令 + O | D_Tide、D_TideOut | D_Ink、D_InkOut | 12 帧前摇，成功后接各自原片 |
 
-| 输入 | 大肥鱼 MoveId → MotionId | 克劳德 MoveId → MotionId | 未爆气首发 / 连段起手帧 |
-|---|---|---|---|
-| J | Normal → Paw | Normal → Jab | 5 / 4 |
-| 连招中的 J | Normal → Answer | Normal → Cross | 按 `AttackIndex > 0` 选动作 |
-| K | Kick → FinKick | Kick → SideKick | 8 / 5 |
-| 连招中的 K | Kick → ShinTap | Kick → LowKick | 同样看 `AttackIndex`，判定仍为 Kick |
-| U | Heavy → Breach | Heavy → Rise | 10 / 6 |
-| I | Roundhouse → TailSweep | Roundhouse → Spin | 14 / 7 |
-| 空格 | Ultimate → DoublePalm | Ultimate → Palm | 10 / 6 |
-| 前 + J | BodyRush → HeadRush | Lunge → Lunge | 大肥鱼 11 / 8，克劳德 10 / 7 |
-| 蹲 + J | Hammer → Hammer | Elbow → Elbow | 大肥鱼 13 / 9，克劳德 7 / 5 |
-| 蹲 + K | ShinTap → ShinTap | Sweep → Sweep | 大肥鱼 7 / 5，克劳德 12 / 8 |
-| 空中 J | AirPunch → AirPaw | AirPunch → AirPalm | 6 / 5 |
-| 空中 K | AirKick → AirKick | AirKick → AirKick | 8 / 6 |
-
-起手列来自 `LocalAttackTiming.For`，表示各招式的时序参数。能否作为追击还取决于 `ComboChain.Allows` 和当前状态。两人普攻共用判定，方向技可以有不同的距离、时序和伤害。大肥鱼连段 K 和蹲 K 共用同一个动作，修改 `ShinTap` 姿势会同时影响两处。
+`LocalAttackTiming` 决定起手和收招帧数，`ComboChain` 决定哪些追击可用。连段的 `AttackIndex` 在该段开始时确定，命中追加的连击数不会让角色中途换手。
 
 ### 用 J 刺拳区分三种帧
 
 1. **战斗帧**　按 J 进入 `AttackWith(Normal)`。在两种对战模式下，未爆气首发第 5 个逻辑步进入有效期，第 5–8 步有机会接触对手。连招起手可缩到第 4 步。
 2. **招式采样帧**　`Strike.Get(Normal)` 的基准总长 29，判定区间 11–14。`Fighter.AttackFrame → LocalAttackTiming.Sample` 将首发第 5–8 步映射为 `ActionFrame` 11–14，命中判定和显示都读这套映射。回滚保存原始逻辑帧，才能重建缩短的起手与收招。
-3. **骨骼姿势进度**　`AttackPhase` 把首次有效帧对齐 `Choreography.Info` 的发力点，在有效区间保持肢体伸展，随后收招。大肥鱼 Paw 为 6/22，克劳德 Jab 为 6/20。只改编舞可以改变拳的弧线，想提前命中应调起手表。
-
-`Apply` 在动作改变、朝向改变、结算切换或攻击帧明显回退时更新过渡起点。常规切换用约 3 Tick 的 `SmoothStep` 在旧姿势和新姿势之间混合，攻击靠近有效帧时加速完成。首次显示、翻面、转身和起身等分支可直接切入。普通动作帧没有变化时跳过重复采样，打击停顿不会让手脚继续播放。换局会 `ResetMotion`，避免从上一局倒地姿势开始。
+3. **骨骼姿势进度**　`StrikeFrame` 将 ActionFrame 11 对齐到 A01L F5，第二拳对齐 A01R F6。有效期间持续送肩，之后按收招进度回架。游戏判定时间仍由 [Strike](../Assets/Scripts/Contracts/Strike.cs) 给出。
 
 ### 想改姿势时的文件位置
 
-| 内容 | [BigFishMotion](../Assets/BigFishMotion) | [CloudeMotion](../Assets/CloudeMotion) |
-|---|---|---|
-| 动作 ID、总长、发力点、姿势混合、分发 | [Choreography.cs](../Assets/BigFishMotion/Choreography.cs) 的 `FishPose / Info / Read` | [Choreography.cs](../Assets/CloudeMotion/Choreography.cs) 的 `CloudePose / Info / Read` |
-| 转身、进退、冲刺、前冲攻击 | Turning.cs | Footwork.cs |
-| 防御、手部动作、脉冲 | Gesture.cs | GuardAndHands.cs |
-| 腿法、起跳、升龙、空中攻击 | Jumping.cs | KicksAndJumps.cs |
-| 受击、格挡冲击、倒地、起身、胜利 | Reaction.cs | Reaction.cs |
-| 将姿势落实到关节、脚底、表情、发丝、服装 | [BigFishRig.cs](../Assets/BigFishMotion/BigFishRig.cs)，另有尾鳍与围裙 | [CloudeRig.cs](../Assets/CloudeMotion/CloudeRig.cs)，另有飘带和接地处理 |
-| 脱离对局排练 | [BigFishPreview.unity](../Assets/BigFishMotion/BigFishPreview.unity)、BigFishPreview、BigFishPreviewInspector | [CloudePreview.unity](../Assets/CloudeMotion/CloudePreview.unity)、CloudePreview、CloudePreviewInspector |
-
-**单独看动作**　打开对应 Preview 场景进入播放，选中带 Preview 组件的物体，取消「整套预览」，在「单独动作」中选上表的动作。勾选暂停，拖动「时间进度」或点「上一帧 / 下一帧」，再切换「初始面朝左侧」检查镜像。若排练正常、实战不对，优先查 `Select` 的状态条件和 `Phase` 的时间映射。
-
-两个目录下的 `Rehearsal.cs` 编排预览顺序和示意位移。改预览连播不会改变实际连招。共享的 [MotionKinematics](../Assets/MotionKinematics) 中，`Timing.cs` 提供节奏和曲线，`Footwork.cs` 提供步进和转脚，`GroundPath.cs` 提供倒地与起身的接地轨迹。注意 `FighterMotion.Phase` 按动作对里的大肥鱼 ID 选择计时分支，两人共用这个入口，各自读取自己的时长与发力点。
-
-**换模型前**　先核对 `rootBone`、骨骼名称、裙链、表情形态键和 `SoleOffset`。Rig 会按名称查关节，直接替换成任意 FBX 可能找不到骨骼。`EFStudio/EFHeadFrame.cs` 在 LateUpdate 把头部方向传给 `SoftPortrait.shader`。旧的 `Assets/Prefabs/Characters`、`Assets/Animations/Characters` 和 `Assets/code/Characters/CharacterClothSway.cs` 另有使用场景，详见 [CharacterRigs](CharacterRigs.md)。旧 Cloude.controller 用 Move 和动作触发器，BigFish.controller 留有动作状态但没有参数和自动过渡。给当前 07 模型额外挂 Animator 可能与 Rig 争写骨骼。
+- [FighterMotion](../Assets/Scripts/FighterMotion/FighterMotion.cs) 选取动作、攻守角色和采样时刻，决定姿势混合。击停不推进采样，回滚或重开重置过渡历史。
+- [MotionSheets](../Assets/Scripts/FighterMotion/MotionSheets.cs) 载入地标、接触帧和插值数据。[SheetRig](../Assets/Scripts/FighterMotion/SheetRig.cs) 量取绑定骨长，解算脚底、关节和手指。[连续性处理](../Assets/Scripts/FighterMotion/SheetRig.Continuity.cs) 在同一动作内按邻近姿势构造小数帧旋转。
+- [CloudeDuel.Present](../Assets/Scripts/Unity/CloudeDuel.cs) 在双方摆姿后调用一次 `one.ResolvePair(two)`。更换模型时检查骨骼名、表情形态键、裙链和导入通道。详见 [角色绑定](CharacterRigs.md) 与 [逐帧校对](CombatSheets.md)。
+- `Assets/BigFishMotion`、`Assets/CloudeMotion` 和 `Assets/MotionKinematics` 保留独立排练用途。常规对战程序集只引用战斗契约。
 
 ## 5. 联机从建房到回滚
 
@@ -160,11 +147,14 @@
 |---|---|---|
 | [菜单](../Assets/Scripts/Menu) | `DuelMenu.cs` 管页面、加载和离场。`DuelMenu.Home.cs` 管首页、好友码、选项、按键表和剧情。`DuelMenu.Controls.cs` 管键盘与广场。`DuelMenu.Pads.cs` 和 `DuelMenu.OnlinePads.cs` 管手柄导航、线上输码与结算。`DuelMenu.PadOptions.cs` 管手柄设置。`DuelMenu.Versus.cs` 管选角、地图、暂停与结算。`MenuCanvas.cs` 构建运行时 UI | 新地图需同步 Scenes、MapNames、MainMenu 的 maps 图片、构建列表与场景引用。联网地图编号从 1 开始，0 已停用。增加第三角色还要改角色编号校验、布尔选角、HUD 和骨架分发 |
 | 陪练与教学 | `DuelControls.Spar` 根据距离、节奏、资源和连段输出输入帧。`LessonDemo.cs` 和 `DuelLessons.Demo.cs` 提供 13 课角色示范，`DuelLessons.cs` 用状态与接触判断进度，`CloudeDuel.LessonInput` 管示范、重练、跳课和退出 | 演示与练习分开重置。示范时的伤害、能量和命中不计入练习成绩 |
-| [战斗 UI](../Assets/Scripts/Unity) | `DuelHud.cs` 处理血条、防御、能量、连击、计时、开局、结算和冲击效果。`DuelHud.Local.cs` 管爆气、冷却、教学提示。`DuelShape.cs` 生成斜边分段条 | `Effects` 仅在 Ultimate 的 `12 ≤ ActionFrame < 35` 显示光束。实际有效帧为 18–24，伤害还要满足距离和高度。见光束不代表已命中 |
+| [战斗 UI](../Assets/Scripts/Unity) | `DuelHud` 处理血条、防御、能量、连击、计时和结算。`DuelHud.Local` 管爆气、冷却、教学提示。`DuelShape` 生成斜边分段条 | HUD 保留结果文字，原火花、光束和落地效果用于兼容模式 |
+| [战斗交互特效](CombatFeedback.md) | `DuelVfx` 按确认事件和双人姿势生成接触点。`DuelStrokes` 绘制挥击、命中、防御、脉冲、落地与能量。`DuelVfxProfile` 保存颜色、时长和减弱档 | 脉冲在 ActionFrame 12–34 显示，18–24 可命中。挥空没有命中火花。角力、互击和满蓝对拼按各自结果处理 |
 | 音效与音乐 | `DuelSoundBank.cs` 保存资源引用，`DuelEffects.Observe` 可提前发出挥击声，`DuelEffects.Contact` 按结果播命中与格挡声。`DuelMusic.cs` 用两个 AudioSource 交叉淡化并保存音量 | 网络回滚可能重复经过同一攻击帧。新增命中提示应接确认事件，挥击预示才跟随预测 |
 | 场地与相机 | `CloudeDuel.Present` 处理震动、透视视角和脚下光圈。`CablewayFraming.cs` 为透视场地贴墙与跳跃留画面空间。`AutumnGorgeMotion.cs` 驱动缆车、门、无人机、落叶和冲击风。[ArenaAnimationPlayer.cs](../Assets/Scripts/Unity/ArenaAnimationPlayer.cs) 在神社、赛博竞技场和罗马斗兽场按各组循环长度采样 GLB 环境动画 | `ArenaFooting.shader` 读脚位与光圈强度，`Gorge.shader / GorgeSiding.hlsl` 画峡谷。两份 `FootShadow.shader` 用于排练。旧角色材质还有 BigFishDuel、Bloomers、CloudeMarigold |
 
 ### 本地与联机终结技
+
+[转场控制](../Assets/Scripts/Unity/FinisherTransition.cs) 按确认的前摇、对拼和演出时刻采样。前摇只压暗边缘，进入原片后才切黑和扭曲。克劳德的折页面直接使用演出纹理，大肥鱼的水波只作用于该段演出相机。参见 [转场帧表、独立开关与检查项](CombatFeedback.md#两段终结技)。
 
 [FinisherCommand.cs](../Assets/Scripts/Combat/FinisherCommand.cs) 识别一次下前或下后及确认键。先输入下，再转到正确的斜方向或水平方向即可确认，支持原双次输入。[MatchController.Finisher.cs](../Assets/Scripts/Combat/MatchController.Finisher.cs) 根据朝向、能量和行动状态决定能否开始 12 帧前摇。有效发动时扣满蓝。前摇期仍处理普通攻击、移动和格挡，格挡承受 20% 终结技伤害。两人相隔不超过 9 帧发动时，按各自第一次刺拳距离目标帧的绝对误差判胜。仅对拼和演出冻结常规对局计时。完整演出的命中时点由 `MatchController` 驱动，伤害为最大生命值的三分之一。
 
@@ -186,7 +176,7 @@
 
 1. **输入**　复用方向加拳脚时，先看 `Fighter.Local.cs` 中的 `AdvanceTechnique`。新增独立按钮时，核对 `InputFrame`、`DuelControls`、`LocalDuelInput`、菜单键位提示及两端输入包。联机攻击编号只占用掩码中的低 3 位，方向另占位，留意现有编号和解码范围。
 2. **战斗**　在 `MatchSnapshot.cs` 中核对 `MoveId / FighterStateType`，补齐 `Strike.Get`、`LocalAttackTiming.For`、发动条件、费用、命中回能及连段规则。部分旧枚举如 `SkillA` 没有对应的 `Strike.Get` 分支，直接调用会抛异常。
-3. **动作**　在 `FighterMotion.Select` 中配对两个角色的动作，检查 `Phase` 及各自的 `Choreography.Info / Read`。若没有配置映射，攻击分支可能回落到呼吸姿势。用排练场核对左右朝向、发力点和脚底，再在实战检查前后摇。
+3. **动作**　在 FighterMotion.StrikeId 和 Select 分发，核对 StrikeFrame、动作表首个接触标记和回收。用校对窗口看左右朝向、发力点和脚底，再看实战取消与前后摇。
 4. **联机与反馈**　新增会影响下一帧的计时器、标志或队列时，核对保存、恢复、显示快照和网络结构。命中反馈接 `CombatEvent`，单独处理挥空与格挡。改完检查本地、房主、客机、同角色镜像及换边。
 5. **定位差异**　打开对战场景主相机上的 `Show Boxes` 和 Game 视图 Gizmos，绿色为受击区，红色为攻击区示意。空中与边界问题最终看 `Fighter.Contact` 的实际坐标计算。联机抖动查 `[Rollback]` 日志的 pending、rewinds、corrections、overflow 和 missingInputTicks，这些计数不能直接当成丢包率。
 
@@ -199,7 +189,8 @@ Unity Test Runner 的 EditMode 用例集中在 [Assets/Tests/EditMode](../Assets
 | 回合、站位、受击、停顿、连招 | MatchControllerTests、CloudeTests、DuelRegressionTests、ComboTests |
 | 本地手感、能力与进阶操作 | LocalResponseTests、LocalSkillsTests、LocalTechniqueTests |
 | 联机输入、回滚、协议布局与远端显示 | OnlineResponseTests、OnlineTechniqueTests、CheckpointTests、DuelRollbackTests、RemotePlaybackTests |
-| 战斗动画、预制体与骨骼 | BattleMotionTests、FighterAssetTests、[BigFishMotionTests](../Assets/BigFishMotion/Tests/BigFishMotionTests.cs)、[CloudeMotionTests](../Assets/CloudeMotion/Tests/CloudeMotionTests.cs) |
+| 战斗动画、预制体与骨骼 | BattleMotionTests、SheetMotionTests、ImpactResponseTests、ContinuityTests、ClothDynamicsTests、SurfaceContactTests、FighterAssetTests、[BigFishMotionTests](../Assets/BigFishMotion/Tests/BigFishMotionTests.cs)、[CloudeMotionTests](../Assets/CloudeMotion/Tests/CloudeMotionTests.cs) |
+| 实战特效与终结技 | PlayMode 的 [DuelLiveMotionTest](../Assets/Tests/SheetPlayback/DuelLiveMotionTest.cs) 在神社场景检查刺拳、格挡与渲染器复用。转场、弱化选项与双端检查参见 [人工复核](CombatFeedback.md#人工复核) |
 | 菜单、场景、音乐和排位 | MenuAssetTests、DuelMusicTests、RankLadderTests |
 
 ### 构建、联调与更新
@@ -210,7 +201,7 @@ Unity Test Runner 的 EditMode 用例集中在 [Assets/Tests/EditMode](../Assets
 
 ### 范围与版本差异
 
-本次按模块索引了 Assets 中 109 个项目 C# 文件（含编辑器与测试）以及 scripts 中 3 个 C# 工具、4 个 PowerShell 脚本和 3 个 CMD 入口。场景、控制器、Timeline、着色器和程序集配置按与功能的关联核对。Photon SDK 按接入点梳理，Unity TutorialInfo 模板、包缓存、编译产物和第三方 SDK 内部未逐行审阅。
+原索引按模块整理了当时 Assets 中 109 个项目 C# 文件（含编辑器与测试）以及 scripts 中 3 个 C# 工具、4 个 PowerShell 脚本和 3 个 CMD 入口。场景、控制器、Timeline、着色器和程序集配置按与功能的关联核对。Photon SDK 按接入点梳理，Unity TutorialInfo 模板、包缓存、编译产物和第三方 SDK 内部未逐行审阅。
 
 - [对战操作说明](CloudeDuel.md) 列出四张可选地图和仅用于编辑器的灰模场地。
 - 房间版本或字段布局改变后应同步核对[联机说明](../Assets/code/Networking/README.md)、`ReplayWords` 和检查点尺寸。

@@ -17,6 +17,7 @@ namespace Cd.Duel
         FoldedStage stage;
         BookProjection drawing, wide;
         RenderTexture output;
+        internal RawImage Picture { get; private set; }
         GameObject overlay;
         AudioSource sound;
         int oldMask;
@@ -62,9 +63,12 @@ namespace Cd.Duel
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
             canvas.sortingOrder = 50;
             overlay.GetComponent<Image>().color = Color.black;
+            overlay.GetComponent<Image>().raycastTarget = false;
             var picture = new GameObject("折页", typeof(RectTransform), typeof(RawImage), typeof(AspectRatioFitter));
             picture.transform.SetParent(overlay.transform, false);
-            picture.GetComponent<RawImage>().texture = output;
+            Picture = picture.GetComponent<RawImage>();
+            Picture.texture = output;
+            Picture.raycastTarget = false;
             var fit = picture.GetComponent<AspectRatioFitter>();
             fit.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
             fit.aspectRatio = 16f / 9f;
@@ -116,6 +120,7 @@ namespace Cd.Duel
                 Object.Destroy(overlay);
             }
             overlay = null;
+            Picture = null;
             sound = null;
             take?.Dispose(); take = null;
             stage?.Dispose(); stage = null;

@@ -262,18 +262,19 @@ namespace Cd.Duel
 
         void AdjustOptions(Vector2Int d, bool confirm)
         {
-            if (d.y != 0) { optionIndex = (optionIndex - d.y + 7) % 7; refresh = true; return; }
+            if (d.y != 0) { optionIndex = (optionIndex - d.y + 8) % 8; refresh = true; return; }
             if (optionIndex < 3 && d.x != 0)
             {
                 float v = optionIndex == 0 ? AudioListener.volume : optionIndex == 1 ? music.Volume : DuelEffects.Volume;
                 SetVolume(optionIndex, Mathf.Clamp(Mathf.RoundToInt(v * 100) + 10 * d.x, 0, 100) / 100f);
             }
             else if (optionIndex == 3 && (confirm || d.x != 0 && Screen.fullScreen != (d.x > 0))) ToggleScreen();
-            else if ((optionIndex == 4 || optionIndex == 5) && d.x != 0)
-            { optionIndex = d.x < 0 ? 4 : 5; refresh = true; }
-            else if (optionIndex == 4 && confirm) Show(Page.PadOptions);
-            else if (optionIndex == 5 && confirm) { fromOptions = true; Show(Page.Keys); }
-            else if (optionIndex == 6 && confirm) Back();
+            else if (optionIndex == 4 && (confirm || d.x != 0 && DuelVfxProfile.Reduced != (d.x > 0))) ToggleEffects();
+            else if ((optionIndex == 5 || optionIndex == 6) && d.x != 0)
+            { optionIndex = d.x < 0 ? 5 : 6; refresh = true; }
+            else if (optionIndex == 5 && confirm) Show(Page.PadOptions);
+            else if (optionIndex == 6 && confirm) { fromOptions = true; Show(Page.Keys); }
+            else if (optionIndex == 7 && confirm) Back();
         }
 
         // A null slot with its bit set means a keyboard player. Both slots may

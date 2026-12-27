@@ -24,7 +24,12 @@ namespace Cd.Duel
             LocalPads.ClearDisplay();
         }
 
-        void OnDisable() => padFeedback?.Stop();
+        void OnDisable()
+        {
+            padFeedback?.Stop();
+            CloseFinishers();
+            vfx?.ClearScene();
+        }
 
         void LateUpdate()
         {

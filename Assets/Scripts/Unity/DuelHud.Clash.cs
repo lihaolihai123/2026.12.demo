@@ -41,8 +41,18 @@ namespace Cd.Duel
             }
         }
 
+        internal void ShowClash(Vector3 contact)
+        {
+            left.contact = contact;
+            left.contactTime = 1.1f;
+            left.impactScale = 1.16f;
+            left.kind = CombatEventKind.Hit;
+            left.parry.text = "角力";
+        }
+
         void Start()
         {
+            if (strokes) return;
             // 菜单以 Additive 加载场地，只找与这个 HUD 同场景的对战相机。
             foreach (var duel in FindObjectsByType<CloudeDuel>(FindObjectsSortMode.None))
             {
@@ -55,7 +65,7 @@ namespace Cd.Duel
 
         void LateUpdate()
         {
-            if (!clashDuel || !clashCamera) return;
+            if (strokes || !clashDuel || !clashCamera) return;
             var state = clashDuel.State;
             if (!DuelClash.IsActive(state))
             {
@@ -68,12 +78,8 @@ namespace Cd.Duel
             var b = state.Rival;
 
             // 只借用一套现有火花，固定在相交瞬间的世界坐标，不生成虚假的命中或连击。
-            left.contact = new Vector3((float)((a.X + b.X) * .5),
-                (float)((a.Y + b.Y) * .5 + Strike.Get(a.Move).Height), 0);
-            left.contactTime = 1.1f;
-            if (left.meter != null) left.impactScale = 1.16f;
-            left.kind = CombatEventKind.Hit;
-            left.parry.text = "角力";
+            ShowClash(new Vector3((float)((a.X + b.X) * .5),
+                (float)((a.Y + b.Y) * .5 + Strike.Get(a.Move).Height), 0));
             Effects(clashCamera, left, a);
         }
     }

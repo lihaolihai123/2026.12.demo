@@ -11,7 +11,7 @@ namespace Cd.Duel
         const TextAnchor Left = TextAnchor.MiddleLeft, Right = TextAnchor.MiddleRight, Center = TextAnchor.MiddleCenter;
         static readonly string[] Modes = { "好友房间", "本地双人", "电脑陪练", "在线大厅", "排位对战", "剧情序章", "新手教学", "系统设置" };
         static readonly string[] English = { "ROOM MATCH", "LOCAL VS", "TRAINING", "SKY LOBBY", "RANKED", "STORY", "TUTORIAL", "OPTIONS" };
-        static readonly string[] Details = { "创建中国区房间或粘贴好友发来的完整房间码。", "键盘双人、键盘与手柄或双手柄同屏对战。", "选择你的角色与电脑对手，练习连招。", "中国区四人广场  ·  挑战房主或向同伴打招呼。", "中国区真人匹配，三局两胜。查看本赛季排行榜。", "阅读序章《消失的一秒》，进入练习战。", "13 课角色示范与跟练，进入后按 F4 直达终结技。", "调整声音、显示、手柄按键与震动，查看连招。" };
+        static readonly string[] Details = { "创建中国区房间或粘贴好友发来的完整房间码。", "键盘双人、键盘与手柄或双手柄同屏对战。", "选择你的角色与电脑对手，练习连招。", "中国区四人广场  ·  挑战房主或向同伴打招呼。", "中国区真人匹配，三局两胜。查看本赛季排行榜。", "阅读序章《消失的一秒》，进入练习战。", "13 课角色示范与跟练，进入后按 F4 直达终结技。", "调整声音、显示、战斗特效、手柄按键与震动，查看连招。" };
         const string RegionLabel = "中国大陆  ·  CN";
         void Render()
         {
@@ -177,21 +177,33 @@ namespace Cd.Duel
                 37, 673, 960, 40, 18, Soft, Left);
             ui.Label(Nav("B","Esc") + "   返回", 1020, 673, 218, 40, 18, Gold, Right, true);
             PanelBox(302, 50, 676, 620);
-            ui.Label("系统设置", 342, 72, 596, 62, 38, Ivory, Center, true);
-            VolumeRow("总音量", 151, AudioListener.volume, value => SetVolume(0, value));
-            VolumeRow("背景音乐", 215, music.Volume, value => SetVolume(1, value));
-            VolumeRow("打击音效", 279, DuelEffects.Volume, value => SetVolume(2, value));
-            ui.Fill(365, 345, 539, 1, Alpha(Gold, .55f));
-            ui.Label("显示模式", 365, 365, 190, 48, 23, Soft, Left);
-            ui.Button(Screen.fullScreen ? "全屏" : "窗口", 611, 365, 293, 48, ToggleScreen);
-            ui.Label("联机区域", 365, 429, 228, 48, 23, Soft, Left);
-            ui.Label(RegionLabel, 611, 429, 293, 48, 22, Gold, Center, true);
-            if (optionIndex < 4) ui.Frame(348, optionIndex == 3 ? 360 : 146 + optionIndex * 64, 574, 58, Gold, 2);
-            ui.Button("手柄与震动", 365, 506, 258, 52, () => Show(Page.PadOptions), optionIndex == 4);
+            ui.Label("系统设置", 342, 61, 596, 62, 38, Ivory, Center, true);
+            VolumeRow("总音量", 133, AudioListener.volume, value => SetVolume(0, value));
+            VolumeRow("背景音乐", 189, music.Volume, value => SetVolume(1, value));
+            VolumeRow("打击音效", 245, DuelEffects.Volume, value => SetVolume(2, value));
+            ui.Fill(365, 301, 539, 1, Alpha(Gold, .55f));
+            ui.Label("显示模式", 365, 312, 190, 48, 23, Soft, Left);
+            ui.Button(Screen.fullScreen ? "全屏" : "窗口", 611, 312, 293, 48, ToggleScreen);
+            ui.Label("减弱特效", 365, 368, 228, 48, 23, Soft, Left);
+            ui.Button(DuelVfxProfile.Reduced ? "开   ·   无切黑与扭曲" : "关   ·   完整演出",
+                611, 368, 293, 48, ToggleEffects);
+            ui.Label("联机区域", 365, 424, 228, 48, 23, Soft, Left);
+            ui.Label(RegionLabel, 611, 424, 293, 48, 22, Gold, Center, true);
+            if (optionIndex < 5) ui.Frame(348, optionIndex < 3 ? 128 + optionIndex * 56 :
+                307 + (optionIndex - 3) * 56, 574, 58, Gold, 2);
+            ui.Button("手柄与震动", 365, 506, 258, 52, () => Show(Page.PadOptions), optionIndex == 5);
             ui.Label("↑ ↓  选择     ← →  调整     " + Nav("A","Enter") + "  确认", 363, 632, 544, 31, 17, Soft);
-            ui.Button("查看按键与连招", 646, 506, 258, 52, () => { Show(Page.Keys); fromOptions = true; }, optionIndex == 5);
-            ui.Button("返回", 365, 577, 539, 52, Back, optionIndex == 6);
+            ui.Button("查看按键与连招", 646, 506, 258, 52, () => { Show(Page.Keys); fromOptions = true; }, optionIndex == 6);
+            ui.Button("返回", 365, 577, 539, 52, Back, optionIndex == 7);
         }
+
+        void ToggleEffects()
+        {
+            DuelVfxProfile.Reduced = !DuelVfxProfile.Reduced;
+            if (HasBattle && DuelVfxProfile.Reduced) Battle.ReduceVisuals();
+            refresh = true;
+        }
+
         void ToggleScreen() { Screen.fullScreen = !Screen.fullScreen; StartCoroutine(RedrawNext()); }
         void SetVolume(int channel, float value)
         {

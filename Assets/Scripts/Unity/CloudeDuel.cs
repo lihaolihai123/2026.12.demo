@@ -46,6 +46,9 @@ namespace Cd.Duel
         [SerializeField, Tooltip("关闭新接触笔触，沿用 HUD 火花、光束与落地效果。进入场景时读取。")]
         bool useLegacyHitEffects;
         DuelVfx vfx;
+        [SerializeField, Tooltip("仅关闭新增的终结技压暗、切黑和扭曲。进入场景时读取。")]
+        bool skipFinisherTransition;
+        FinisherTransition transition;
         LocalDuelInput first,second;
         double accumulator;
         const float EdgeMargin = .70f;
@@ -107,6 +110,7 @@ namespace Cd.Duel
             stageData=new MaterialPropertyBlock();
             effects = new DuelEffects(gameObject, sounds, true);
             vfx = new DuelVfx(lens, hud, !useLegacyHitEffects);
+            if (!skipFinisherTransition) transition = new FinisherTransition(lens);
             if (!menu) LocalPads.Standalone(networkMovement || cpu);
             padFeedback = new DuelPadFeedback();
             if (!lens.orthographic && localStageHalfWidth >= rules.RivalStartX)
@@ -158,12 +162,20 @@ namespace Cd.Duel
         {
             padFeedback?.Stop();
             match.EventRaised-=OnCombat;
-            vfx?.Dispose();
             CloseFinishers();
+            transition?.Dispose();
+            vfx?.Dispose();
         }
 
-        void CloseFinishers()
+        internal void ReduceVisuals()
         {
+            transition?.Clear();
+            vfx?.Reduce();
+        }
+
+        void CloseFinishers(bool natural = false)
+        {
+            if (!natural || showingFinisher) transition?.Clear(natural);
             if (!showingFinisher) return;
             showingFinisher = false;
             book?.Close();
@@ -429,7 +441,7 @@ namespace Cd.Duel
             if (action.FinisherTick == 0)
             {
                 movieFailed = false;
-                CloseFinishers();
+                CloseFinishers(natural: true);
                 return false;
             }
             if (movieFailed) return false;
@@ -446,7 +458,6 @@ namespace Cd.Duel
             {
                 if (action.BookCasting) book.Sample(action.FinisherTick, target);
                 else rice.Sample(action.FinisherTick, target, otherFish);
-                return true;
             }
             catch (System.Exception error)
             {
@@ -459,6 +470,18 @@ namespace Cd.Duel
                 }
                 return false;
             }
+            // An optional transition must never settle or skip the movie.
+            try
+            {
+                transition?.Movie(action, book.Picture, rice.Lens);
+            }
+            catch (System.Exception error)
+            {
+                transition?.Dispose();
+                transition = null;
+                Debug.LogWarning($"关闭附加转场，继续播放终结技。{error.Message}", this);
+            }
+            return true;
         }
 
         internal void SetNetworkStatus(string status)
@@ -762,6 +785,7 @@ namespace Cd.Duel
             stageData.SetVector("_RingStrength",new Vector4(a.BurstTicks>0?3:1+a.Level,b.BurstTicks>0?3:1+b.Level,0,0));
             backdrop.SetPropertyBlock(stageData);
             vfx.Present(State, a, b, one, two, chargeA, chargeB, networkMovement);
+            transition?.Arena(charge, clash, dt);
             if (hud) hud.Show(lens, State, dt, finish, visual.Player, visual.Rival);
             if (hud)
             {

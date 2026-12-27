@@ -15,6 +15,7 @@ namespace Cd.Duel
         readonly RiceFinisher prefab;
         readonly List<Light> arenaLights = new();
         RiceFinisher shot;
+        internal Camera Lens => shot ? shot.Lens : null;
         Transform victim;
         FighterMotion reaction;
         int lastTick;

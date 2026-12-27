@@ -200,6 +200,7 @@ namespace Cd.Duel
         void ToggleEffects()
         {
             DuelVfxProfile.Reduced = !DuelVfxProfile.Reduced;
+            if (HasBattle && DuelVfxProfile.Reduced) Battle.ReduceVisuals();
             refresh = true;
         }
 

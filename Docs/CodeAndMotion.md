@@ -8,7 +8,7 @@
 
 | 需求 | 先看这里 | 还要核对 |
 |---|---|---|
-| 改键、长按或单次触发 | [DuelControls.cs](../Assets/Scripts/Unity/DuelControls.cs) 的 `Sample` 和 `SampleFirst` | [LocalDuelInput.cs](../Assets/Scripts/Combat/LocalDuelInput.cs) 的按键队列、联机编码和菜单键位说明 |
+| 改键、长按或单次触发 | [DuelControls.cs](../Assets/Scripts/Unity/DuelControls.cs) 的 `Sample` 和 [DuelPadInput.cs](../Assets/Scripts/Unity/DuelPadInput.cs) 的 `Sample` | [LocalDuelInput.cs](../Assets/Scripts/Combat/LocalDuelInput.cs) 的按键队列、联机编码和菜单键位说明 |
 | 改出招速度、连段速度、挥空收招 | [LocalAttackTiming.cs](../Assets/Scripts/Combat/LocalAttackTiming.cs) 的 `For`、`Sample` | 本地与联机都用这张表。命中后实际收招还受 `Fighter.Contact` 调整 |
 | 改伤害、距离、有效帧、打击停顿 | [Strike.cs](../Assets/Scripts/Contracts/Strike.cs) 的 `Get`、`DamageFor`、`HitStopTicks` | [Fighter.cs](../Assets/Scripts/Combat/Fighter.cs) 的 `Contact / Receive / Confirm` 及连击倍率 |
 | 改方向技、冲刺、跳追、精准格挡 | [Fighter.Local.cs](../Assets/Scripts/Combat/Fighter.Local.cs) | 文件名带 Local，联机也执行。连段路线看 [ComboChain.cs](../Assets/Scripts/Combat/ComboChain.cs) |
@@ -20,8 +20,8 @@
 ## 2. 从场景找到实际在跑的代码
 
 - **正式入口**　[MainMenu.unity](../Assets/Scenes/MainMenu.unity) 上的 `DuelMenu` 保存模式、选角和场地。`StartLoad → LoadStage` 以 Additive 叠加加载对战场景，保留菜单、音乐和联机会话，退出时卸载场地。菜单选角编号 0 为克劳德，1 为大肥鱼。
-- **直接调试**　打开 [CloudeDuel.unity](../Assets/Scenes/CloudeDuel.unity)，在主相机上找 `CloudeDuel`。`Awake → SpawnFighter → CloudeView` 运行时生成两人。直接打开六张场地时默认 P1 大肥鱼、P2 克劳德。无主菜单的本地模式可用 F2 / F3 换人重开、Tab 切陪练、R 重开、N 进下一小局、F1 / Esc 查看操作。菜单进入时以 `Picks` 为准。旧命令行 `-duelOnline` 直连路径使用克劳德镜像。
-- **场地范围**　菜单和 `BuildAdventure` 包含 CloudeDuel、SunsetShrine、CyberSakura、RomanColosseum、AutumnGorge 五张图。AutumnCableway 是第六张编辑器场地。联机选图按 `DuelMenu.MapCount` 检查，好友房由房主选择，排位随机。默认 [EditorBuildSettings.asset](../ProjectSettings/EditorBuildSettings.asset) 还启用了 NetworkRunner，SampleScene 已禁用。
+- **直接调试**　打开 [SunsetShrine.unity](../Assets/Scenes/SunsetShrine.unity)，在主相机上找 `CloudeDuel`。`Awake → SpawnFighter → CloudeView` 运行时生成两人。直接打开对战场地时默认 P1 大肥鱼、P2 克劳德。无主菜单的本地模式可用 F2 / F3 换人重开、Tab 切陪练、R 重开、N 进下一小局、F1 / Esc 查看操作。菜单进入时以 `Picks` 为准。旧命令行 `-duelOnline` 直连路径使用克劳德镜像。
+- **场地范围**　菜单和 `BuildAdventure` 包含 SunsetShrine、CyberSakura、RomanColosseum、AutumnGorge 四张图。AutumnCableway 灰模仅用于编辑器。房间沿用地图编号 1 至 4，菜单下标为 0 至 3。编号 0 已停用，好友房由房主选择，排位随机。默认 [EditorBuildSettings.asset](../ProjectSettings/EditorBuildSettings.asset) 还启用了 NetworkRunner，SampleScene 已禁用。
 - **独立测试**　[NetworkRunner.unity](../Assets/Scenes/NetworkRunner.unity) 的 NetworkManager 挂有 `FusionSessionAutoStart`、`FusionFightingInputBridge` 和 `NetworkCubeSpawner`，用于 ArenaDemoRoom 方块测试。正式对战从主菜单的 `DuelRoom` 进入。当前项目中未找到早期对话里的 `PlanV1Duel` 场景或控制器。
 
 ### 一次出拳如何进入画面
@@ -39,43 +39,43 @@
 
 [Contracts](../Assets/Scripts/Contracts) 中的 `IMatchController` 定义基本入口，`InputFrame` 表达按键意图，`MatchSnapshot` 和 `FighterSnapshot` 记录当前状态，`CombatEvent` 记录一次性结果。双人入口是具体类的 `Tick(a,b)`。Contracts 和 [Combat](../Assets/Scripts/Combat) 两个程序集都关闭了引擎引用，便于在测试、房主和客机重算中复用同一套逻辑。
 
-**改键提示**　对战代码直接读取 Input System 的 `Keyboard.current`。只改 `InputSystem_Actions.inputactions` 不会改动这套键位。
+**改键提示**　键盘由 `DuelControls` 采样。手柄按键、震动和死区见 [PadLayout.cs](../Assets/Scripts/Unity/PadLayout.cs)，设备分配见 [LocalPads.cs](../Assets/Scripts/Unity/LocalPads.cs)。联机每台电脑只用本机输入槽 0，角色席位由房间确定。只改 `InputSystem_Actions.inputactions` 不会改动这套键位。
 
 | 模式 | 左 / 右 / 跳 / 蹲 | 防御 | 刺拳 / 正踢 / 升龙 / 回旋踢 | 脉冲 / 突破 | 爆气 / 终结技 |
 |---|---|---|---|---|---|
-| 本地 P1 | A / D / W / S | H | J / K / U / I | 空格 / 按住 E | L / O |
-| 本地 P2 | ← / → / ↑ / ↓ | 0 | 1 / 2 / 4 / 5 | 3 / 按住 Enter | 6 / 9 |
-| 联机双方 | A / D / W / S | H | J / K / U / I | 空格 / 按住 E | 未接入 |
+| 本地 P1 | A / D / W / S | H | J / K / U / I | 空格 / 按住 E | L / 指令 + O |
+| 本地 P2（共用键盘） | ← / → / ↑ / ↓ | 0 | 1 / 2 / 4 / 5 | 3 / 按住 Enter | 6 / 指令 + 9 |
+| 联机双方 | A / D / W / S | H | J / K / U / I | 空格 / 按住 E | L / 指令 + O |
+| 默认手柄（Xbox） | 左摇杆 / 十字键 | LB | X / A / Y / B | RB / 按住 LT | LT + RT / 指令 + RT |
 
 ## 3. 战斗机制与设计理由
 
 | 环节 | 当前行为 | 这样做的作用 |
 |---|---|---|
-| 采样 | 移动、蹲、防御、突破取持续值。跳跃和攻击记录按下瞬间。`LocalDuelInput` 最多排两次攻击，`TakeLocal` 保留 J/K 按下时的方向 | 渲染帧与战斗帧不同步时，短按、连续按键和停顿中的方向技仍按顺序处理 |
+| 采样 | 移动、蹲、防御、突破取持续值。跳跃和攻击记录按下瞬间。`LocalDuelInput` 在停顿中最多排四次按键，保留 J/K 按下时的方向。按前进后 4 帧内按 J 出突进，走稳后按 J 出普通拳 | 渲染帧与战斗帧不同步时，短按、连续按键和停顿中的方向技仍按顺序处理 |
 | 状态切换 | `Fighter.Enter` 将状态帧设为 1。`Advance` 检查硬直、特殊动作、招式过程、防御、起跳、攻击、突破、蹲和移动。受击仍采集输入，能否行动由状态判断 | 避免把客户端按键直接当成合法出招。保持按住的方向或防御时，恢复行动后可继续处理 |
 | 站位 | `FollowThrough` 处理追击贴近，`ResolveBodies` 限墙、间距与交叉，双方高度差超过 1.24 米可换边。`Orient` 按实际位移决定移动状态，出招首帧后锁朝向 | 顶墙时可回待机，普通行走不会推着对手走，空中能越过对手 |
 | 判定 | `Contact` 检查攻击有效帧、前方距离、高度、对方站蹲和离地高度，`spent` 仅允许一次接触。先取双方判定再结算 | 支持同帧互击和双 KO，模型尺寸、骨骼和渲染帧率不会直接改变判定 |
 | 受击与防御 | `Receive` 以 0.01 HP 为单位扣血，处理击退、挑空、受击、倒地。普通格挡扣 25 防御，挡脉冲扣 60。破防硬直 72 帧。新按防御前 4 帧可精准格挡，尝试间隔 22 帧，成功令攻击者失衡 23 帧 | 普通格挡、破防、精准格挡有独立结果，影响反击、音效、特效和停顿 |
 | 进阶动作 | 双击同方向间隔最多 12 帧，前冲 17 帧、后撤 19 帧，第 8 帧起可打断。跳跃 52 帧，升龙命中可跳追，空中拳命中可接空中踢 | `ReadEdges / AdvanceTechnique / AdvanceFlight / AdvanceSpacing` 分开处理输入、动作和真实位移 |
-| 连招 | `LocalAttackQueue` 管理预输入，`ComboChain.Allows / Terminal` 控制可接招式。可提前 8 帧输入，命中后 12 帧允许追击，收招末 6 帧可预按独立招式。最多四击，伤害为 100%、85%、70%、55% | 挥空、被挡、受击时断连，打击停顿不消耗追击窗口。升龙跳追保留连击衰减 |
+| 连招 | `DuelAttackBuffer` 管理预输入，`ComboChain.Allows / Terminal` 控制可接招式。可提前 8 帧输入，命中后 12 帧允许追击，收招末 6 帧可预按独立招式。最多四击，伤害为 100%、85%、70%、55% | 挥空、被挡、受击时断连，打击停顿不消耗追击窗口。升龙跳追保留连击衰减 |
 | 回合 | 每局 100 秒，先赢两局获胜。KO 或超时比较剩余生命，平局双方不加分。换小局保留双方胜场和突破等级，重开整场清空 | 区分 `StartRound` 与 `StartLocalMatch / StartOnlineMatch`，防止重开残留状态 |
 
-### 本地与联机的差异
+### 本地与联机规则
+
+两种模式每小局均从 500 生命、0 蓝开始。J/K/U/I 有效命中回复 5/7/10/10 蓝，方向技和空中技另算。脉冲消耗 20 蓝。普通格挡承伤 3%，挡终结技承伤 20%。爆气消耗 50 蓝，持续 8 秒、冷却 15 秒，伤害 ×1.25、移动 ×1.2、起手和收招加速、回能 ×1.5。满蓝后大肥鱼下前、克劳德下后，搓一次再按终结技确认键。
 
 | 项目 | 本地 LocalDuel | 联机 OnlineDuel |
 |---|---|---|
-| 初始 HP / 能量 / 场地半宽上限 | 500 / 0 / 3.25 米，另按视口收窄 | 300 / 50 / 2.5 米 |
-| 脉冲与回能 | 空格消耗 20。J/K/U/I 有效命中回 5/7/10/10，方向技和空中技另算 | 空格消耗 50。非脉冲攻击接触且未被精准格挡时攻击者回 13，含普通格挡和破防 |
-| 防御时承伤 | 3% | 6% |
-| 爆气 / 终结技 | L 耗 50，持续 8 秒、冷却 15 秒。伤害 ×1.25、移动 ×1.2、起手和收招加速、回能 ×1.5。大肥鱼满能量可按 O | 当前联机按键和规则未接入这两项 |
+| 场地半宽 | 默认 3.25 米，另按视口收窄。秋日峡谷可横向移动 | 默认 2.5 米。秋日峡谷由房主 `ConfigureNetworkArena` 设置半宽与最大间距，通过检查点同步给客机 |
 | 打击停顿 | `CloudeDuel.Update` 扣除停顿时间后再累积模拟步，普通停顿时回合计时也停，HUD 可继续更新 | `TickHitStop` 继续扣回合时间，冻结角色和招式，继续接收输入 |
 | 暂停 | 暂停本地模拟并清理输入 | 菜单阻断本机操作，房主继续推进比赛 |
 
-两边受击本身均不回能。满 100 能量按住 E 累计 180 帧完成突破，扣 50，伤害提高 20%，每场一次。松开保留进度，蓄力中受击保留九成。格挡停顿 1 帧，精准格挡 5 帧，普通命中按招式取 1 至 3 帧。实际对战两套规则都启用了 `LocalAttackTiming`，只用默认 `new MatchRules()` 写测试会走不同的时序。
+两边受击本身均不回能。满 100 能量按住 E 累计 180 帧完成突破，扣 50，伤害提高 20%，每场一次。松开保留进度，蓄力中受击保留九成。普通格挡停顿 2 帧，精准格挡和破防 5 帧，普通命中按招式取 2 至 6 帧，四连击末段停顿 6 帧。终结技演出按战斗帧播放，伤害帧不再额外停顿。实际对战两套规则都启用了 `LocalAttackTiming`，只用默认 `new MatchRules()` 写测试会走不同的时序。
 
 ## 4. 动画到底怎么切
 
-六张对战场景的 `fighter` 指向 [Cloude07.prefab](../Assets/EFStudio/Cloude07.prefab)，`bigFish` 指向 [BigFish07.prefab](../Assets/EFStudio/BigFish07.prefab)。两者从绑定姿势开始，由 C# 逐帧计算姿势。[CloudeView.cs](../Assets/Scripts/Unity/CloudeView.cs) 为每个玩家建独立根物体，按快照设置 `(X,Y,0)`。[FighterMotion.cs](../Assets/Scripts/FighterMotion/FighterMotion.cs) 处理脚底偏移、朝向、动作选择和混合。双方同角色也各自保存上一次姿势。
+各对战场景的 `fighter` 指向 [Cloude07.prefab](../Assets/EFStudio/Cloude07.prefab)，`bigFish` 指向 [BigFish07.prefab](../Assets/EFStudio/BigFish07.prefab)。两者从绑定姿势开始，由 C# 逐帧计算姿势。[CloudeView.cs](../Assets/Scripts/Unity/CloudeView.cs) 为每个玩家建独立根物体，按快照设置 `(X,Y,0)`。[FighterMotion.cs](../Assets/Scripts/FighterMotion/FighterMotion.cs) 处理脚底偏移、朝向、动作选择和混合。双方同角色也各自保存上一次姿势。
 
 ### 状态与动作对照
 
@@ -145,30 +145,32 @@
 
 1. **建房**　[DuelRoom.cs](../Assets/code/Networking/DuelRoom.cs) 创建 Runner，启用输入，固定中国区。好友房指定 Host / Client，广场与排位用 AutoHostOrClient。好友和排位限制 2 人，广场最多 4 人、两人上场。房主生成 [DuelMovement.prefab](../Assets/Resources/DuelMovement.prefab)，这个对象承载双方对局数据，两台机器各自在场景内生成角色外观。
 2. **开战**　`DuelMovement.Lobby.cs` 用 RPC 接收入座、选角、换图、准备、加载完成和广场操作。房主检查座位、阶段和版本号 Revision，维护 `Selecting → Loading → Fighting`。双方锁定后房主可开始，换图清锁，双方加载完成后倒计时 1 秒，加载超时 75 秒退回选择。看到 Player 2 加入，只能证明连房，仍需核对座位、阶段与双方 Loaded 标记。
-3. **发送**　两端都用 P1 键位。`DuelMovementSession.Update → DuelControls.SampleFirst → FusionFightingInputBridge.SampleDuel → OnInput` 生成 `FightingInputFrame`。`DuelRound` 隔离换局，`InputSequence` 用于客机确认，`AttackHistory` 保存按键序号及最近两次操作。实际拳脚走 [DuelAttackStream.cs](../Assets/Scripts/Combat/DuelAttackStream.cs) 的 `Mask / Write / Decode`，J/K 附带按下时的方向。仅添加 `FightButton` 枚举不会让新招式自动联网。
+3. **发送**　两端各自用 P1 键盘或手柄。`DuelMovementSession.Update` 选择本机设备，`DuelControls.Sample` 或 `DuelPadInput.Sample` 采样后交给 `FusionFightingInputBridge.SampleDuel → OnInput` 生成 `FightingInputFrame`。`DuelRound` 隔离换局，`InputSequence` 用于客机确认，`AttackHistory` 保存按键序号及最近两次操作。实际拳脚走 [DuelAttackStream.cs](../Assets/Scripts/Combat/DuelAttackStream.cs) 的 `Mask / Write / Decode`，J/K 附带按下时的方向。低 3 位动作编号 6 为爆气，7 为终结技确认。搓招的关键方向也可独立传送。仅添加 `FightButton` 枚举不会让新招式自动联网。
 4. **接收与裁定**　每次按下最多再随 3 次发送携带，`DuelInputReceiver` 按序号去重。缺包最多延用 3 Tick 持续输入，再缺则清空。停顿期间仍收按键。`DuelMovement.FixedUpdateNetwork` 仅在有状态权限且向前模拟时推进。房主发布 `Current: CombatFrame`，包含确认序号、比分、双方最近接触、回滚状态等。小局间隔 3 秒，非排位整场结束后由房主发起再战。
 5. **客机预测**　[DuelRollback.cs](../Assets/Scripts/Combat/DuelRollback.cs) 用 64 项环形历史记录本机输入与状态。`Reconcile` 从房主快照恢复双方、输入队列和停顿，重算未确认输入，对未知的远端操作只延续持续键。超出历史长度时放弃旧预测。菜单、失焦、换局也有清理路径，防止恢复后多打一拳。
 6. **显示与去重**　`DuelMovement.Render → DuelMovementSession.Present / Draw → CloudeDuel.ShowNetworkFrame`。客机用 `DuelPoseFilter` 平滑小幅位置修正，[RemotePlayback.cs](../Assets/Scripts/Combat/RemotePlayback.cs) 只平滑远端 P1，保留本机 P2 的即时操作。远端保留 16 个样本，按抖动预留 1.9–6 Tick，新接触到达会重设插值。血量、比分和命中音效依据房主确认，各方按接触帧去重，防止重算时重复播报。
 
-**修改网络字段时**　[DuelCheckpoint.cs](../Assets/Scripts/Combat/DuelCheckpoint.cs) 保存原始状态，`Fighter.CaptureOnline / RestoreOnline` 成对写读，`FighterCheckpoint.View` 再生成显示快照。当前 `DuelCheckpoint` 为 91 个 32 位字，两份接收队列各 4 个字，停顿 1 个字，合计 **100 个字**。对应 `ReplayWords` 的 64 + 32 + 4，`Spawned` 检查大小。这个数字只指回滚部分，整个网络包还有其他字段。协议变动时核对两端版本、字段顺序、打包掩码和 [CheckpointTests.cs](../Assets/Tests/EditMode/CheckpointTests.cs)。
+**修改网络字段时**　[DuelCheckpoint.cs](../Assets/Scripts/Combat/DuelCheckpoint.cs) 保存原始状态，`Fighter.CaptureOnline / RestoreOnline` 成对写读，`FighterCheckpoint.View` 再生成显示快照。每份 `FighterCheckpoint` 占 52 个 32 位字。`DuelCheckpoint` 包含双方状态、场地边界、搓招记录、终结技和对拼进度，共 127 字。两份接收队列各 4 字，停顿 1 字，`RollbackFrame` 共 **136 字**。对应 `ReplayWords` 的 64 + 64 + 8，`Spawned` 检查大小。这个数字只指回滚部分，整个网络包还有其他字段。协议变动时核对两端版本、字段顺序、打包掩码和 [CheckpointTests.cs](../Assets/Tests/EditMode/CheckpointTests.cs)。
 
-**排位与持久化**　`DuelMenu.Ranked.cs` 管排队、结算和榜单页面，`DuelMovement.Ranked.cs` 交换玩家资料、随机选图和处理认输。`RankLadder.cs` 定义胜 +25、负 −15、最低 0 和前 100 名合并，`SeasonRecord.pending` 防止重复结算。`RankDirectory.cs` 将战绩写入 PlayerPrefs 并通过独立 Photon 房间交换榜单，可离线显示缓存。当前架构依赖本机记录和房间同步，不能当作独立后台保存的可信战绩。好友和广场版本为 `Duel-Rollback-4`，排位为 `Duel-CN-Ranked-S1-v2`。
+**排位与持久化**　`DuelMenu.Ranked.cs` 管排队、结算和榜单页面，`DuelMovement.Ranked.cs` 交换玩家资料、随机选图和处理认输。`RankLadder.cs` 定义胜 +25、负 −15、最低 0 和前 100 名合并，`SeasonRecord.pending` 防止重复结算。`RankDirectory.cs` 将战绩写入 PlayerPrefs 并通过独立 Photon 房间交换榜单，可离线显示缓存。当前架构依赖本机记录和房间同步，不能当作独立后台保存的可信战绩。好友和广场版本为 `Duel-Rollback-5`，排位为 `Duel-CN-Ranked-S1-v3`。
 
 ## 6. 其他模块和动画
 
 | 范围 | 文件与职责 | 修改时留意 |
 |---|---|---|
-| [菜单](../Assets/Scripts/Menu) | `DuelMenu.cs` 管页面、加载和离场。`DuelMenu.Home.cs` 管首页、好友码、选项、按键表和剧情。`DuelMenu.Controls.cs` 管键盘与广场。`DuelMenu.Versus.cs` 管选角、地图、暂停与结算。`MenuCanvas.cs` 构建运行时 UI | 新地图需同步 Scenes、MapNames、MainMenu 的 maps 图片、构建列表与场景引用。增加第三角色还要改角色编号校验、布尔选角、HUD 和骨架分发 |
-| 陪练与教学 | `DuelControls.Spar` 根据距离、节奏、资源和连段输出输入帧。`DuelLessons.cs` 用状态和真实接触判断 10 课进度，`CloudeDuel.LessonInput` 管重练、跳课、退出 | 改连招或能量后，确认对应教学仍可完成。教学按达成结果判定，单按按钮未必过关 |
-| [战斗 UI](../Assets/Scripts/Unity) | `DuelHud.cs` 处理血条、防御、能量、连击、计时、开局、结算和冲击效果。`DuelHud.Local.cs` 管本地爆气、冷却、教学提示。`DuelShape.cs` 生成斜边分段条 | `Effects` 仅在 Ultimate 的 `12 ≤ ActionFrame < 35` 显示光束。实际有效帧为 18–24，伤害还要满足距离和高度。见光束不代表已命中 |
+| [菜单](../Assets/Scripts/Menu) | `DuelMenu.cs` 管页面、加载和离场。`DuelMenu.Home.cs` 管首页、好友码、选项、按键表和剧情。`DuelMenu.Controls.cs` 管键盘与广场。`DuelMenu.Pads.cs` 和 `DuelMenu.OnlinePads.cs` 管手柄导航、线上输码与结算。`DuelMenu.PadOptions.cs` 管手柄设置。`DuelMenu.Versus.cs` 管选角、地图、暂停与结算。`MenuCanvas.cs` 构建运行时 UI | 新地图需同步 Scenes、MapNames、MainMenu 的 maps 图片、构建列表与场景引用。联网地图编号从 1 开始，0 已停用。增加第三角色还要改角色编号校验、布尔选角、HUD 和骨架分发 |
+| 陪练与教学 | `DuelControls.Spar` 根据距离、节奏、资源和连段输出输入帧。`LessonDemo.cs` 和 `DuelLessons.Demo.cs` 提供 13 课角色示范，`DuelLessons.cs` 用状态与接触判断进度，`CloudeDuel.LessonInput` 管示范、重练、跳课和退出 | 演示与练习分开重置。示范时的伤害、能量和命中不计入练习成绩 |
+| [战斗 UI](../Assets/Scripts/Unity) | `DuelHud.cs` 处理血条、防御、能量、连击、计时、开局、结算和冲击效果。`DuelHud.Local.cs` 管爆气、冷却、教学提示。`DuelShape.cs` 生成斜边分段条 | `Effects` 仅在 Ultimate 的 `12 ≤ ActionFrame < 35` 显示光束。实际有效帧为 18–24，伤害还要满足距离和高度。见光束不代表已命中 |
 | 音效与音乐 | `DuelSoundBank.cs` 保存资源引用，`DuelEffects.Observe` 可提前发出挥击声，`DuelEffects.Contact` 按结果播命中与格挡声。`DuelMusic.cs` 用两个 AudioSource 交叉淡化并保存音量 | 网络回滚可能重复经过同一攻击帧。新增命中提示应接确认事件，挥击预示才跟随预测 |
-| 场地与相机 | `CloudeDuel.Present` 处理震动、街景正交缩放、透视视角和脚下光圈。`CablewayFraming.cs` 为透视场地贴墙与跳跃留画面空间。`AutumnGorgeMotion.cs` 驱动缆车、门、无人机、落叶和冲击风。神社用 `FallingSakura.anim` | `StreetStage.shader`、`ArenaFooting.shader` 读脚位与光圈强度，`Gorge.shader / GorgeSiding.hlsl` 画峡谷。两份 `FootShadow.shader` 用于排练。旧角色材质还有 BigFishDuel、Bloomers、CloudeMarigold |
+| 场地与相机 | `CloudeDuel.Present` 处理震动、透视视角和脚下光圈。`CablewayFraming.cs` 为透视场地贴墙与跳跃留画面空间。`AutumnGorgeMotion.cs` 驱动缆车、门、无人机、落叶和冲击风。[ArenaAnimationPlayer.cs](../Assets/Scripts/Unity/ArenaAnimationPlayer.cs) 在神社、赛博竞技场和罗马斗兽场按各组循环长度采样 GLB 环境动画 | `ArenaFooting.shader` 读脚位与光圈强度，`Gorge.shader / GorgeSiding.hlsl` 画峡谷。两份 `FootShadow.shader` 用于排练。旧角色材质还有 BigFishDuel、Bloomers、CloudeMarigold |
 
-### 大肥鱼终结技「无量白饭」
+### 本地与联机终结技
 
-本地模式按 O，P2 按 9。`Fighter.TryFinisher` 检查满能量与可行动条件，成功清空能量。`MatchController.TickRice` 接管时间，冻结小局倒计时与常规技能。第 **666 Tick** 即 11.1 秒按目标最大生命的三分之一结算一次，忽略普通格挡和增伤。第 **756 Tick** 即 12.6 秒恢复战斗或结算。调整命中时刻请核对 `RiceImpactTick`，普通 `Strike.Get(Finisher)` 的帧表不负责演出计时。
+[FinisherCommand.cs](../Assets/Scripts/Combat/FinisherCommand.cs) 识别一次下前或下后及确认键。先输入下，再转到正确的斜方向或水平方向即可确认，支持原双次输入。[MatchController.Finisher.cs](../Assets/Scripts/Combat/MatchController.Finisher.cs) 根据朝向、能量和行动状态决定能否开始 12 帧前摇。有效发动时扣满蓝。前摇期仍处理普通攻击、移动和格挡，格挡承受 20% 终结技伤害。两人相隔不超过 9 帧发动时，按各自第一次刺拳距离目标帧的绝对误差判胜。仅对拼和演出冻结常规对局计时。完整演出的命中时点由 `MatchController` 驱动，伤害为最大生命值的三分之一。
 
-[RicePlayback.cs](../Assets/Scripts/Unity/RicePlayback.cs) 暂时停用原场地相机、HUD 和场景灯光，创建独立演出并按 `tick / 60` 秒定位，结束、重开或销毁时清理恢复。[InfiniteRice](../Assets/Finishers/InfiniteRice) 的 `Tide.playable` 使用 30 fps、从 1 起算，战斗第 666 Tick 对应演出第 334 帧。演出中对手只在第 289 至 332 帧显示。
+**克劳德「恕不续写」**　[V2Take.cs](../Assets/BookProjectionProof/V2Take.cs) 按每秒 30 帧播放原始动作的第 1–47 帧和第 203–450 帧。剪辑后共 295 帧，合书时在战斗第 394 Tick 结算，至第 590 Tick 结束。换素材时需同时核对 `SourceAt` 的剪辑映射与 `BookImpactTick`。
+
+**大肥鱼「无量白饭」**　[RicePlayback.cs](../Assets/Scripts/Unity/RicePlayback.cs) 暂时停用原场地相机、HUD 和场景灯光，按 `tick / 60` 秒采样 [InfiniteRice](../Assets/Finishers/InfiniteRice) 的 `Tide.playable`。第 834 Tick（13.9 秒）结算，第 924 Tick（15.4 秒）结束。对手是否出镜由 `RiceFinisher.TargetVisible` 判断，结束、重开或销毁时清理恢复。
 
 | 演出文件 | 做什么 |
 |---|---|
@@ -210,6 +212,6 @@ Unity Test Runner 的 EditMode 用例集中在 [Assets/Tests/EditMode](../Assets
 
 本次按模块索引了 Assets 中 109 个项目 C# 文件（含编辑器与测试）以及 scripts 中 3 个 C# 工具、4 个 PowerShell 脚本和 3 个 CMD 入口。场景、控制器、Timeline、着色器和程序集配置按与功能的关联核对。Photon SDK 按接入点梳理，Unity TutorialInfo 模板、包缓存、编译产物和第三方 SDK 内部未逐行审阅。
 
-- [CloudeDuel 操作说明](CloudeDuel.md) 的旧段落还写着联机四图，当前 `DuelMenu.Scenes`、`DuelMovement.Lobby` 和构建列表均支持五图。
-- [联机说明](../Assets/code/Networking/README.md) 的旧段落写着回滚数据 96 个字，当前代码和测试为 100 个字。房间版本或字段布局改变后应重新核对。
+- [对战操作说明](CloudeDuel.md) 列出四张可选地图和仅用于编辑器的灰模场地。
+- 房间版本或字段布局改变后应同步核对[联机说明](../Assets/code/Networking/README.md)、`ReplayWords` 和检查点尺寸。
 - [主菜单与打包](Adventure.md)、[大肥鱼排练](BigFishMotion.md)、[克劳德排练](CloudeMotion.md) 可用于查看操作细节。[Assets/Docs](../Assets/Docs) 保存概要设计和网络规范，评估已实现功能时以对应版本的实际调用路径为准。

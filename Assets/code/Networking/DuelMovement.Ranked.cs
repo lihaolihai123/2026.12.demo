@@ -25,7 +25,7 @@ namespace ArenaDemo.Networking
             lobby.Opponent = peer;
             r.P1 = lobby.RankedPick;
             r.P2 = pick;
-            r.Map = UnityEngine.Random.Range(0,Cd.Duel.DuelMenu.MapCount);
+            r.Map = Cd.Duel.DuelMenu.FirstMapId + UnityEngine.Random.Range(0, Cd.Duel.DuelMenu.MapCount);
             r.Locked = 3;
             r.Loaded = 0;
             r.Phase = RoomPhase.Loading;

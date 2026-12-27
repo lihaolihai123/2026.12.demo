@@ -9,8 +9,11 @@ namespace Cd.Duel
         const string VolumeKey = "Duel.EffectsVolume";
         readonly DuelSoundBank bank;
         readonly AudioSource normal, heavy;
+        // Local voices are bounded to one swing, one impact and one short accent.
+        readonly AudioSource accent;
+        readonly bool local;
         FighterSnapshot lastPlayer, lastRival;
-        int lastFrame = -1;
+        int lastFrame = -1, lastSwing = -1, lastContact = -1;
 
         internal static float Volume
         {
@@ -18,22 +21,30 @@ namespace Cd.Duel
             set { PlayerPrefs.SetFloat(VolumeKey, Mathf.Clamp01(value)); PlayerPrefs.Save(); }
         }
 
-        public DuelEffects(GameObject owner, DuelSoundBank sounds)
+        public DuelEffects(GameObject owner, DuelSoundBank sounds, bool local)
         {
             bank = sounds;
+            this.local = local;
             normal = owner.AddComponent<AudioSource>();
             heavy = owner.AddComponent<AudioSource>();
             normal.playOnAwake = heavy.playOnAwake = false;
             normal.spatialBlend = heavy.spatialBlend = 0;
             heavy.pitch = .84f;
+            if (local && bank)
+            {
+                accent = owner.AddComponent<AudioSource>();
+                accent.playOnAwake = false;
+                accent.spatialBlend = 0;
+            }
         }
 
         public void Reset()
         {
             normal.Stop();
             heavy.Stop();
+            if (accent) accent.Stop();
             lastPlayer = lastRival = default;
-            lastFrame = -1;
+            lastFrame = lastSwing = lastContact = -1;
         }
 
         static bool Heavy(MoveId move) =>
@@ -59,7 +70,67 @@ namespace Cd.Duel
             if (previous.Move == fighter.Move && previous.ActionFrame >= cue &&
                 previous.ActionFrame <= fighter.ActionFrame) return;
             bool strong = Heavy(fighter.Move);
+            if (local)
+            {
+                if (lastSwing == lastFrame || lastContact == lastFrame) return;
+                lastSwing = lastFrame;
+                Play(normal, bank.swing, strong ? .88f : 1.12f, strong ? .30f : .18f);
+                return;
+            }
             (strong ? heavy : normal).PlayOneShot(bank.swing, Volume * (strong ? .43f : .27f));
+        }
+
+        static void Play(AudioSource voice, AudioClip clip, float pitch, float gain)
+        {
+            if (!clip) return;
+            voice.clip = clip;
+            voice.pitch = pitch;
+            voice.volume = gain * Volume;
+            voice.Play();
+        }
+
+        public void Clash()
+        {
+            if (!local || !bank) return;
+            normal.Stop();
+            Play(heavy, bank.guard, .96f, .65f);
+            Play(accent, bank.freeze, 1.12f, .26f);
+        }
+
+        public void Land(bool fromAir)
+        {
+            if (!local || !bank) return;
+            Play(accent, bank.kick, fromAir ? .68f : .79f, fromAir ? .46f : .31f);
+        }
+
+        // No new clip assets are needed. Pitch is fixed per voice, so a light swing
+        // cannot change the pitch of a heavy impact that is still playing.
+        void LocalContact(CombatEvent e, bool kick)
+        {
+            if (lastContact == e.Frame) return;
+            lastContact = e.Frame;
+            normal.Stop();
+            switch (e.Kind)
+            {
+                case CombatEventKind.Blocked:
+                    Play(heavy, bank.guard, 1.04f, .52f);
+                    break;
+                case CombatEventKind.Parried:
+                    Play(heavy, bank.guard, 1.32f, .66f);
+                    Play(accent, bank.freeze, 1.40f, .28f);
+                    break;
+                case CombatEventKind.GuardBroken:
+                    Play(heavy, bank.guard, .78f, .75f);
+                    Play(accent, bank.punch, .81f, .44f);
+                    break;
+                default:
+                    bool end = e.ComboHits >= 4 || e.Move is MoveId.Ultimate or MoveId.Finisher;
+                    bool strong = Heavy(e.Move) || e.Move == MoveId.Sweep;
+                    float pitch = end ? .80f : strong ? .91f : 1.09f - .04f * Mathf.Max(0, e.ComboHits - 1);
+                    Play(heavy, kick ? bank.kick : bank.punch, pitch, end ? .90f : strong ? .82f : .67f);
+                    if (end) Play(accent, bank.freeze, .94f, .24f);
+                    break;
+            }
         }
 
         public void Contact(CombatEvent e)
@@ -67,6 +138,7 @@ namespace Cd.Duel
             if (!bank) return;
             bool blocked = e.Kind is CombatEventKind.Blocked or CombatEventKind.GuardBroken or CombatEventKind.Parried;
             bool kick = e.Move is MoveId.Kick or MoveId.Roundhouse or MoveId.ShinTap or MoveId.Sweep or MoveId.AirKick;
+            if (local) { LocalContact(e, kick); return; }
             bool strong = !blocked && Heavy(e.Move);
             var clip = blocked ? bank.guard : kick ? bank.kick : bank.punch;
             float gain = blocked ? .76f : strong ? .96f : .82f;

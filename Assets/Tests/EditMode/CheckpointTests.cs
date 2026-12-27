@@ -17,9 +17,11 @@ namespace Cd.Combat.Tests
         [Test]
         public void NetworkStateIsWordAlignedAndOnlyAcceptsOnlineMatches()
         {
-            static int Words<T>() where T : unmanaged => Marshal.SizeOf<T>() / 4;
-            Assert.AreEqual(91, Words<DuelCheckpoint>());
-            Assert.AreEqual(100, Words<RollbackFrame>());
+            static void CheckWords<T>(int words) where T : unmanaged =>
+                Assert.AreEqual(words * sizeof(int), Marshal.SizeOf<T>());
+            CheckWords<FighterCheckpoint>(52);
+            CheckWords<DuelCheckpoint>(127);
+            CheckWords<RollbackFrame>(136);
             var match = new MatchController();
             Assert.Throws<ArgumentException>(() => match.RestoreOnline(default));
             match.StartMatch(MatchRules.LocalDuel);

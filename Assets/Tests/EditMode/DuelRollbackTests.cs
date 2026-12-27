@@ -35,7 +35,7 @@ namespace Cd.Combat.Tests
                     if (e.Kind != CombatEventKind.Hit && e.Kind != CombatEventKind.Blocked &&
                         e.Kind != CombatEventKind.GuardBroken && e.Kind != CombatEventKind.Parried) return;
                     Contacts.Add(e);
-                    frozen = Math.Max(frozen, Strike.Get(e.Move).HitStopTicks(e.Kind));
+                    frozen = Math.Max(frozen, DuelRollback.ContactStop(e, Host.FinisherTick));
                 };
                 Publish();
             }
@@ -71,8 +71,7 @@ namespace Cd.Combat.Tests
                 if (!dropped) ack = sequence;
                 var a = hostInput.Read(true, hostStream.Write(host), Sample(host), frozen > 0);
                 var b = guestInput.Read(!dropped, history, Sample(guest), frozen > 0);
-                if (frozen > 0) { frozen--; Host.TickHitStop(); }
-                else Host.Tick(a, b);
+                DuelRollback.Advance(Host, a, b, ref hostInput, ref guestInput, ref frozen);
                 Publish();
             }
         }
@@ -82,16 +81,19 @@ namespace Cd.Combat.Tests
         public void DelayedGuestDashAndAirChainMatchEveryAuthoritativeFrame(int delay)
         {
             var p = new Peers();
+            int live = 0;
             for (int t = 1; t <= 130; t++)
             {
-                InputFrame keys = t switch
+                // Release before the forward chord. Advance the script only on
+                // live ticks so impact freezes don't shorten the launch buffer.
+                InputFrame keys = p.Frames[t - 1].HitStop > 0 ? default : (++live) switch
                 {
                     1 or >= 5 and <= 30 => Left,
-                    31 => new InputFrame { Left = true, NormalPressed = true },
-                    43 => new InputFrame { HeavyPressed = true },
-                    47 => Jump,
-                    52 => Jab,
-                    59 => new InputFrame { KickPressed = true },
+                    32 => new InputFrame { Left = true, NormalPressed = true },
+                    42 => new InputFrame { HeavyPressed = true },
+                    46 => Jump,
+                    49 => Jab,
+                    54 => new InputFrame { KickPressed = true },
                     _ => default
                 };
                 var predicted = p.Draw(Math.Max(0, t - 1 - delay), keys);
@@ -174,7 +176,7 @@ namespace Cd.Combat.Tests
                 p.Send(keys);
                 Assert.AreEqual(p.Host.Snapshot, predicted, "Tick " + t);
             }
-            Assert.AreEqual(1, p.Frames[5].HitStop);
+            Assert.AreEqual(2, p.Frames[5].HitStop);
             Assert.AreEqual(p.Frames[5].Match.Rival.Frame, p.Frames[6].Match.Rival.Frame);
             Assert.AreNotEqual(0, p.Frames[6].Guest.Queue);
             Assert.AreEqual(4, p.Contacts.Count);
@@ -215,12 +217,12 @@ namespace Cd.Combat.Tests
             Assert.AreEqual(FighterStateType.Jump, p.Draw(0, Jump).Rival.State);
             Assert.AreEqual(FighterStateType.Guard, p.Draw(0, Guard).Rival.State);
             var pulse = new InputFrame { UltimatePressed = true };
-            Assert.AreEqual(MoveId.Ultimate, p.Draw(0, pulse).Rival.Move);
-            var low = p.Frames[0];
-            low.Match.Rival.Token = 49;
+            Assert.AreEqual(MoveId.None, p.Draw(0, pulse).Rival.Move);
+            var ready = p.Frames[0];
+            ready.Match.Rival.Token = MatchRules.OnlineDuel.PulseCost;
             p.Client.Reset();
-            Assert.AreEqual(MoveId.None, p.Client.Reconcile(low, 0, pulse, new DuelAttackStream().Write(pulse)).Rival.Move);
-            Assert.AreEqual(50, p.Host.Snapshot.Rival.Token);
+            Assert.AreEqual(MoveId.Ultimate, p.Client.Reconcile(ready, 0, pulse, new DuelAttackStream().Write(pulse)).Rival.Move);
+            Assert.AreEqual(0, p.Host.Snapshot.Rival.Token);
 
             p = new Peers();
             for (int t = 0; t < 48; t++) p.Send(Right);
@@ -267,6 +269,26 @@ namespace Cd.Combat.Tests
             Assert.AreEqual(corrected.Rival, filter.Apply(corrected, MatchRules.StepSeconds).Rival);
             p.Send(Right);
             Assert.AreEqual(p.Host.Snapshot, corrected);
+        }
+
+        [Test]
+        public void LostPressRecoveredOnLastWakeupTickCannotStartAnAttack()
+        {
+            var p = new Peers();
+            var down = p.Host.CaptureOnline();
+            down.Rival.State = FighterStateType.GettingUp;
+            down.Rival.Frame = 17;
+            p.Host.RestoreOnline(down);
+            p.Send(Jab, dropped: true);
+            p.Send(new InputFrame { KickPressed = true });
+            Assert.AreEqual(FighterStateType.Idle, p.Host.Snapshot.Rival.State);
+            Assert.AreEqual(0, p.Frames[2].Guest.Queue);
+            var predicted = p.Draw(2);
+            p.Send(default);
+            Assert.AreEqual(p.Host.Snapshot, predicted);
+            Assert.AreEqual(MoveId.None, predicted.Rival.Move);
+            p.Send(Jab);
+            Assert.AreEqual(MoveId.Normal, p.Host.Snapshot.Rival.Move);
         }
 
         [Test]

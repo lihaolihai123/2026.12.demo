@@ -72,8 +72,11 @@ namespace Cd.Combat
             {
                 int duration = state == Dash ? 17 : 19;
                 if (ruleset.LocalSkills && frame < DashCancelTick && !input.Guard &&
-                    queuedJump == 0 && dashAttack == MoveId.None)
-                    dashAttack = GroundOpener(input, move);
+                    !input.ClearAttackBuffer && queuedJump == 0)
+                {
+                    if (dashAttack == MoveId.None) dashAttack = GroundOpener(input, move);
+                    else bufferedAttacks.Push(move, ComboChain.BufferFrames + 2);
+                }
                 bool brake = ruleset.LocalSkills && (input.Crouch || input.Horizontal == -direction);
                 if (frame <= duration && (frame < DashCancelTick ||
                     (!brake && !input.Guard && !input.JumpPressed && move == MoveId.None && dashAttack == MoveId.None)))
@@ -81,65 +84,75 @@ namespace Cd.Combat
                     DashStep(duration);
                     return true;
                 }
-                Enter(Idle);
                 if (dashAttack != MoveId.None)
                 {
                     var buffered = dashAttack;
                     dashAttack = MoveId.None;
                     if (!input.JumpPressed && !input.Guard)
                     {
+                        bufferedAttacks.Push(move, ComboChain.BufferFrames + 2);
+                        bufferedAttacks.BeginLink();
                         AttackWith(buffered, false);
                         return true;
                     }
                 }
+                Enter(Idle);
             }
             if (flight > 0)
             {
                 if (flight < FlightLimit)
                 {
-                    AdvanceFlight(input, move);
+                    AdvanceFlight(input, ruleset.LocalSkills && input.Guard ? MoveId.None : move);
                     return true;
                 }
                 flight = 0;
-                Enter(Idle);
+                if (ruleset.LocalSkills && state == Attack && frame <= ActiveEnd + recoveryTicks)
+                {
+                    // Landing closes the aerial hitbox and cancel window, not the
+                    // recovery. A last-tick punch cannot restart a fresh combo.
+                    spent = true;
+                    chasing = false;
+                    combo.CloseWindow();
+                    ClearPending();
+                }
+                else Enter(Idle);
             }
 
             if (state == Attack && frame <= ActiveEnd + recoveryTicks)
             {
                 if (strike.Id == MoveId.Heavy)
                 {
-                    if (input.JumpPressed) jumpBuffer = 9;
-                    if (ruleset.LocalSkills)
-                    {
-                        // An attack shortly before or after a launcher requests a chase.
-                        // The hit confirmation below is mandatory, including on a third-hit U.
-                        if (move is MoveId.Normal or MoveId.Kick &&
-                            (spent || frame >= Startup - 5) && jumpBuffer == 0)
-                            jumpBuffer = 7;
-                        if (input.Guard || input.ClearAttackBuffer) jumpBuffer = 0;
-                        if (jumpBuffer == 0)
-                        {
-                            airOpener = MoveId.None;
-                            airKickQueued = false;
-                        }
-                        else if (airOpener == MoveId.Normal && move == MoveId.Kick) airKickQueued = true;
-                        else if (move is MoveId.Normal or MoveId.Kick && airOpener == MoveId.None)
-                            airOpener = move;
-                    }
-                    if (jumpBuffer > 0 && spent && combo.Hits is > 0 and < 4 &&
+                    if (input.JumpPressed) jumpBuffer = ruleset.LocalSkills ? ComboChain.BufferFrames + 2 : 9;
+                    if (ruleset.LocalSkills && (input.Guard || input.ClearAttackBuffer)) jumpBuffer = 0;
+                    if (spent && combo.Hits > 0 && combo.Hits < ComboChain.MaxHits &&
                         combo.Window(frame - 1, ruleset.LocalSkills) > 0)
                     {
-                        var opener = airOpener != MoveId.None ? airOpener : move;
-                        bool followKick = airKickQueued;
-                        StartFlight(input, opener, true);
-                        if (followKick && combo.Hits < 3)
-                            pending.Push(MoveId.AirKick, ComboChain.BufferFrames + 2);
-                        return true;
+                        // Interpret buffered ground buttons only after a confirmed U.
+                        // I and pulse remain ground links. W can still request a manual jump.
+                        if (ruleset.LocalSkills)
+                        {
+                            var first = bufferedAttacks.First != MoveId.None ? bufferedAttacks.First : move;
+                            if (!input.Guard && !input.ClearAttackBuffer &&
+                                (jumpBuffer > 0 || first is MoveId.Normal or MoveId.Kick))
+                            {
+                                var opener = NextAttack(move);
+                                bool kick = opener == MoveId.Normal && bufferedAttacks.Contains(MoveId.Kick) &&
+                                    combo.Hits + 2 <= ComboChain.MaxHits;
+                                StartFlight(input, opener, true);
+                                if (kick) bufferedAttacks.Push(MoveId.AirKick, ComboChain.BufferFrames + 2);
+                                return true;
+                            }
+                        }
+                        else if (jumpBuffer > 0)
+                        {
+                            StartFlight(input, move, true);
+                            return true;
+                        }
                     }
                 }
                 // A new opener buffered during recovery keeps the direction at button down.
                 if (ruleset.LocalSkills && combo.Window(frame - 1) == 0 && frame > ActiveEnd &&
-                    ActiveEnd + recoveryTicks - frame < RecoveryBuffer)
+                    ActiveEnd + recoveryTicks - frame < RecoveryInputTicks)
                     move = GroundOpener(input, move);
                 return false; // existing grounded cancel and recovery queue
             }
@@ -173,7 +186,7 @@ namespace Cd.Combat
             flightEnd = chaseArc ? ChaseDuration : FlightTicks;
             descentStart = 0;
             takeoffDirection = chaseArc && input.Horizontal == facing ? 0 : input.Horizontal;
-            if (chase) combo.JumpCancel();
+            if (chase) combo.CloseWindow();
             Enter(Jump, chase);
             AdvanceFlight(input, move);
         }
@@ -191,7 +204,12 @@ namespace Cd.Combat
             {
                 if (frame <= ActiveEnd + recoveryTicks)
                 {
-                    if (flight > FlightLimit - 6) air = MoveId.None;
+                    if (ruleset.LocalSkills && AirLinkTime < 0)
+                    {
+                        ClearPending();
+                        return;
+                    }
+                    if (!ruleset.LocalSkills && flight > FlightLimit - 6) air = MoveId.None;
                     AdvanceLocalAttack(air);
                     return;
                 }
@@ -202,6 +220,9 @@ namespace Cd.Combat
             airUsed = true;
             AttackWith(air, chasing && combo.Hits > 0);
         }
+
+        // A linked kick must still be airborne on its first active frame.
+        int AirLinkTime => FlightLimit - flight - LocalAttackTiming.For(MoveId.AirKick).LinkStart + 1;
 
         bool AdvanceSpacing(Fighter other)
         {

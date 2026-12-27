@@ -28,6 +28,24 @@ namespace BigFish.Motion
             Follow(ref p,.59f*Pulse(t,.09f,.35f,.71f)-.36f*exit,.57f*ribs,-exit*.6f);
         }
 
+        // Local third punch. Keep the lead jab's contact beat, replace its
+        // straight path with an outside arc driven by the hips and tail.
+        public static void LeadHook(ref Pose p,float t)
+        {
+            var jab=Info(Paw);
+            float beat=jab.accent/jab.duration;
+            float load=Pulse(t,0,beat*.46f,beat);
+            float arc=Pulse(t,beat*.12f,beat*.69f,beat+.04f);
+            float drive=Hold(t,beat*.28f,beat,beat+.05f,.81f);
+            p.far=p.far.To(new HandGoal(.358f,.087f,.321f,18,1,1.16f,.7f,.031f),arc);
+            p.far=p.far.To(new HandGoal(.593f,.162f,-.022f,9,1,1.19f,.34f,.082f,.039f,-.17f),drive);
+            p.near.up+=.032f*drive;
+            p.dip+=.054f*load; p.shift+=.025f*load;
+            p.pelvis+=11*drive-7*load; p.open+=16*drive-13*load;
+            p.lean+=5*drive; p.tilt+=7*drive;
+            p.back.pitch+=9*drive; p.sweep-=23*drive; p.tail+=18*load;
+        }
+
         static void Strike(ref Pose p,MotionId id,float t)
         {
             float beat=Info(id).accent/Info(id).duration;

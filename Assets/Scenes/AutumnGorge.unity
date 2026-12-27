@@ -326,6 +326,7 @@ MonoBehaviour:
   p1BigFish: 1
   p2BigFish: 0
   backdrop: {fileID: 501389019}
+  localStageHalfWidth: 10
   cpu: 0
   networkMovement: 0
   showBoxes: 0

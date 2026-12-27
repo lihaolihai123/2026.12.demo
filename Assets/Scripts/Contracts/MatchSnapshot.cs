@@ -2,7 +2,7 @@ namespace Cd.Combat
 {
     public enum MatchPhase { NotStarted, Playing, Paused, RoundEnded, MatchEnded }
     public enum FighterStateType { Idle, Move, Crouch, Jump, Guard, Attack, HitStun, Breakthrough, Dead, Dash, Backstep, Parry, KnockedDown, GettingUp }
-    public enum HitReaction { None, High, Body, Low, Launch, Air, Knockdown, Slam }
+    public enum HitReaction { None, High, Body, Low, Launch, Air, Knockdown, Slam, GuardBreak }
     public enum MoveId
     {
         None, Normal, SkillA, SkillB, SkillC, SkillD, Ultimate, Heavy, Kick, Roundhouse, Finisher,

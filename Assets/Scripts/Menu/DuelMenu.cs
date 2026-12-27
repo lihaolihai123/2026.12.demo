@@ -22,12 +22,15 @@ namespace Cd.Duel
         DuelMusic music;
         [SerializeField] DuelSoundBank sounds;
         AudioSource preview;
-        static readonly string[] Scenes = { "CloudeDuel", "SunsetShrine", "CyberSakura", "RomanColosseum", "AutumnGorge" };
-        static readonly string[] MapNames = { "霓虹街景", "神社庭院", "赛博竞技场", "罗马斗兽场", "秋日峡谷" };
+        static readonly string[] Scenes = { "SunsetShrine", "CyberSakura", "RomanColosseum", "AutumnGorge" };
+        static readonly string[] MapNames = { "神社庭院", "赛博竞技场", "罗马斗兽场", "秋日峡谷" };
         internal static int MapCount => Scenes.Length;
+        // Room ID 0 is retired. Existing clients use IDs 1..4 for these stages.
+        internal const int FirstMapId = 1;
+        internal static bool SupportsMapId(int id) => id >= FirstMapId && id < FirstMapId + MapCount;
         internal bool Tutorial { get; private set; }
         static readonly string[] Names = { "克劳德", "大肥鱼" };
-        enum Page { Title, Home, Friends, Connecting, Plaza, Select, Stage, Standby, Battle, Pause, Results, Options, Keys, Confirm, Story, Rank, Ladder, Queue }
+        enum Page { Title, Home, Friends, Connecting, Plaza, Select, Stage, Standby, Battle, Pause, Results, Options, Keys, Confirm, Story, Rank, Ladder, Queue, Pads, PadOptions }
         Page page, previous, optionsBack;
         MenuCanvas ui;
         DuelRoom room;
@@ -79,7 +82,13 @@ namespace Cd.Duel
             else directory?.Close();
             page = target; refresh = true; message = hint; shownAt = Time.unscaledTime;
             focusCode = false;
-            if (HasBattle) Battle.MenuBlocksInput = BlocksInput;
+            if (target != Page.Keys) fromOptions = false;
+            if (target == Page.PadOptions) BeginPadSettings();
+            if (target == Page.Results) resultIndex = FirstResult;
+            if (target == Page.Confirm) confirmExit = false;
+            if (target != Page.Friends) codePadOpen = false;
+            // Consume a resume/rematch button here before the battle reads it as an attack.
+            if (HasBattle) Battle.MenuBlocksInput = true;
             if (active && HasBattle)
                 music.Play(Battle.BattleMusic, target == Page.Battle ? .64f : .25f);
             else
@@ -89,6 +98,7 @@ namespace Cd.Duel
         {
             WatchKeyboard();
             if (leaving) return;
+            if (HasBattle && !BlocksInput) Battle.MenuBlocksInput = false;
             UpdateRankPage();
             if (leaving) return;
             // A peer can leave while we are still viewing the final score.
@@ -99,7 +109,7 @@ namespace Cd.Duel
             }
             if (leaving) return;
             var k = Keyboard.current;
-            if (k != null && !refresh) HandleKeys(k);
+            if (!refresh && !HandleMenuInput(k) && k != null) HandleKeys(k);
             if (page == Page.Plaza && Table) UpdatePlaza(k);
             if (page == Page.Standby && loadBar)
             {
@@ -120,12 +130,16 @@ namespace Cd.Duel
 
         void StartLocal(bool cpu)
         {
-            ranked = false; Cpu = cpu; seat = locked = 0; map = Mathf.Clamp(map, 0, MapCount - 1); Show(Page.Select);
+            ranked = false; Cpu = cpu; seat = locked = 0; map = Mathf.Clamp(map, 0, MapCount - 1);
+            if (!cpu) { OpenSeats(); return; }
+            LocalPads.Assign(MenuPad, null, true);
+            Show(Page.Select);
         }
         void StartTutorial()
         {
             if (Online || HasBattle || loading || leaving) return;
             Tutorial = Cpu = true;
+            LocalPads.Assign(MenuPad, null, true);
             ranked = false;
             Picks[0] = 1; Picks[1] = 0;
             map = Array.IndexOf(Scenes, "AutumnGorge");
@@ -180,6 +194,7 @@ namespace Cd.Duel
                 token = match.Groups[1].Value;
             }
             ranked = false; Cpu = false; wasConnected = false; lastRevision = -1; positioned = false;
+            LocalPads.Assign(MenuPad, null, true);
             connectingSince = Time.unscaledTime;
             room = new GameObject("Duel Room").AddComponent<DuelRoom>();
             room.Failed += OnFailed;
@@ -200,6 +215,17 @@ namespace Cd.Duel
                 return;
             }
             if (!leaving) Leave(room && room.Plaza ? Page.Home : Page.Friends, reason);
+        }
+
+        bool ReadRoomMap(int id)
+        {
+            if (!SupportsMapId(id))
+            {
+                OnFailed(ranked ? "匹配到不支持的场地，请重新匹配。" : "房间场地不可用，请房主更换地图后重新加入。");
+                return false;
+            }
+            map = id - FirstMapId;
+            return true;
         }
 
         void SyncRoom()
@@ -229,8 +255,8 @@ namespace Cd.Duel
                 if (changed) refresh = true;
                 return;
             }
-            if (!InRoom) return;
-            Picks[0] = r.P1; Picks[1] = r.P2; map = r.Map; locked = r.Locked; seat = Seat;
+            if (!InRoom || !ReadRoomMap(r.Map)) return;
+            Picks[0] = r.P1; Picks[1] = r.P2; locked = r.Locked; seat = Seat;
             if (r.Phase == RoomPhase.Selecting)
             {
                 if (HasBattle || loading)
@@ -277,6 +303,7 @@ namespace Cd.Duel
         }
         void Pause()
         {
+            if (!Online && Battle && Battle.WaitingForPad) return;
             pauseIndex = 0; Show(Page.Pause);
             if (Online) room.Session.ClearMenuInput();
             else Battle.PauseLocal(true);
@@ -284,6 +311,7 @@ namespace Cd.Duel
         void Resume()
         {
             if (!Online) Battle.PauseLocal(false);
+            else if (room.Session) room.Session.ClearMenuInput();
             Show(Page.Battle);
         }
         void ExitPrompt() { previous = page; Show(Page.Confirm); }
@@ -309,6 +337,8 @@ namespace Cd.Duel
                 case Page.Title: break;
                 case Page.Connecting: Leave(room && room.Plaza ? Page.Home : Page.Friends); break;
                 case Page.Keys: if (fromOptions) { fromOptions = false; Show(Page.Options); } else Show(optionsBack); break;
+                case Page.PadOptions: Show(Page.Options); break;
+                case Page.Pads: Show(Page.Home); break;
                 case Page.Options: Show(optionsBack); break;
                 case Page.Stage: Show(Page.Select); break;
                 case Page.Battle: Pause(); break;
@@ -319,6 +349,7 @@ namespace Cd.Duel
                 case Page.Select:
                     if (Online && room.Plaza) Table.Send(RoomOp.Stand);
                     else if (Online) ExitPrompt();
+                    else if (!Cpu) OpenSeats(restore:true);
                     else Show(Page.Home);
                     break;
                 case Page.Confirm: Show(previous); break;

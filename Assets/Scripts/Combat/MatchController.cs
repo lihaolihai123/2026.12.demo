@@ -3,7 +3,7 @@ using System;
 namespace Cd.Combat
 {
     /// <summary>Only this clock changes combat state. Rendering and the CPU consume snapshots.</summary>
-    public sealed class MatchController : IMatchController
+    public sealed partial class MatchController : IMatchController
     {
         MatchRules rules;
         Fighter player, rival;
@@ -13,12 +13,14 @@ namespace Cd.Combat
         double maxSeparation, arenaHalfWidth;
 
         public MatchSnapshot Snapshot { get; private set; }
-        // InfiniteRice is a 30 fps timeline. Freeze the round, skills and both fighters
-        // until the 378-frame shot ends. Resolve its single ground impact on frame 334.
-        public const int RiceImpactTick = 333 * 2, RiceDurationTicks = 378 * 2;
+        // The 30 fps shots use the 60 Hz battle clock. V2 cuts from F47 to F203
+        // and closes the book at F353. Neither shot advances the round timer.
+        public const int RiceImpactTick = 417 * 2, RiceDurationTicks = 462 * 2;
+        public const int BookImpactTick = (47 + 353 - 203) * 2, BookDurationTicks = 295 * 2;
         public int FinisherTick { get; private set; }
         public bool PlayerCasting => FinisherTick > 0 && playerCast;
-        bool playerFish, rivalFish, playerCast, rivalCast;
+        public bool BookCasting => FinisherTick > 0 && !(playerCast ? playerFish : rivalFish);
+        bool playerFish, rivalFish, playerCast;
         public event Action<CombatEvent> EventRaised;
 
         public DuelCheckpoint CaptureOnline()
@@ -30,7 +32,11 @@ namespace Cd.Combat
                 Player = player.CaptureOnline(), Rival = rival.CaptureOnline(),
                 Frame = frame, Phase = Snapshot.Phase, RoundNumber = round, RemainingFrames = remaining,
                 PlayerWins = playerWins, RivalWins = rivalWins, PlayerLeft = playerLeft ? 1 : 0,
-                ArenaHalfWidth = arenaHalfWidth, MaxSeparation = maxSeparation
+                ArenaHalfWidth = arenaHalfWidth, MaxSeparation = maxSeparation,
+                PlayerMotion = playerMotion, RivalMotion = rivalMotion, StopUntil = stopUntil,
+                FilmTick = (ushort)FinisherTick, WindupTick = (byte)ChargeTick, ContestTick = (byte)ClashTick,
+                P1Error = (sbyte)PlayerError, P2Error = (sbyte)RivalError, Winner = (byte)ClashWinner,
+                Caster = playerCast ? (byte)1 : (byte)0, StopReason = StoppedBy
             };
         }
 
@@ -48,6 +54,17 @@ namespace Cd.Combat
             }
             playerFish = checkpoint.Player.IsFish;
             rivalFish = checkpoint.Rival.IsFish;
+            playerMotion = checkpoint.PlayerMotion;
+            rivalMotion = checkpoint.RivalMotion;
+            stopUntil = checkpoint.StopUntil;
+            FinisherTick = checkpoint.FinisherTick;
+            ChargeTick = checkpoint.ChargeTick;
+            ClashTick = checkpoint.ClashTick;
+            PlayerError = checkpoint.PlayerError;
+            RivalError = checkpoint.RivalError;
+            ClashWinner = checkpoint.ClashWinner;
+            playerCast = checkpoint.Caster != 0;
+            StoppedBy = checkpoint.StoppedBy;
             frame = checkpoint.Frame;
             round = checkpoint.RoundNumber;
             remaining = checkpoint.RemainingFrames;
@@ -78,10 +95,28 @@ namespace Cd.Combat
         public void StartOnlineMatch(bool playerIsFish, bool rivalIsFish)
             => StartMatch(MatchRules.OnlineDuel, playerIsFish, rivalIsFish);
 
-        public void StartLocalMatch(bool playerIsFish, bool rivalIsFish, bool continuePractice = false)
+        // The host fixes both limits once per match. Neither client measures its viewport
+        // during simulation, and subsequent rounds keep the limits in the checkpoint.
+        public void SetOnlineArena(double halfWidth, double separation)
+        {
+            if (rules != MatchRules.OnlineDuel)
+                throw new InvalidOperationException("请先开始联机对局。");
+            if (!double.IsFinite(halfWidth) || halfWidth < rules.MinSeparation / 2)
+                throw new ArgumentOutOfRangeException(nameof(halfWidth));
+            if (!double.IsFinite(separation) || separation < rules.MinSeparation)
+                throw new ArgumentOutOfRangeException(nameof(separation));
+            arenaHalfWidth = halfWidth;
+            maxSeparation = Math.Min(2 * halfWidth, separation);
+            ResolveBodies(player.X, rival.X);
+            Publish(Snapshot.Phase);
+        }
+
+        public void StartLocalMatch(bool playerIsFish, bool rivalIsFish, bool continuePractice = false,
+            double? stageHalfWidth = null)
         {
             double earned = continuePractice ? Snapshot.Player.Token : 0;
-            StartMatch(MatchRules.LocalDuel, playerIsFish, rivalIsFish);
+            var localRules = stageHalfWidth.HasValue ? MatchRules.LocalArena(stageHalfWidth.Value) : MatchRules.LocalDuel;
+            StartMatch(localRules, playerIsFish, rivalIsFish);
             if (continuePractice)
             {
                 player.KeepPracticeEnergy(earned);
@@ -98,7 +133,7 @@ namespace Cd.Combat
 
         void BeginRound(int playerLevel, int rivalLevel)
         {
-            FinisherTick = 0;
+            ResetFinisher();
             round++;
             remaining = rules.RoundFrames;
             playerLeft = true;
@@ -117,6 +152,7 @@ namespace Cd.Combat
 
         public void ClearBufferedAttacks()
         {
+            playerMotion = rivalMotion = default;
             player?.ClearBufferedAttacks();
             rival?.ClearBufferedAttacks();
         }
@@ -143,40 +179,42 @@ namespace Cd.Combat
             return false;
         }
 
-        bool TickRice(InputFrame a, InputFrame b)
+        int ImpactTick => BookCasting ? BookImpactTick : RiceImpactTick;
+        int DurationTicks => BookCasting ? BookDurationTicks : RiceDurationTicks;
+
+        // If rendering fails, settle just the outstanding events, once each.
+        public void CompleteFinisher()
         {
-            if (FinisherTick == 0)
-            {
-                if (player.ProtectedFromHits || rival.ProtectedFromHits) return false;
-                playerCast = playerFish && a.FinisherPressed && player.TryFinisher();
-                rivalCast = rivalFish && b.FinisherPressed && rival.TryFinisher();
-                if (!playerCast && !rivalCast) return false;
-                ClearBufferedAttacks();
-            }
-            frame++;
-            FinisherTick++;
-            if (FinisherTick == RiceImpactTick)
+            if (FinisherTick == 0 || Snapshot.Phase != MatchPhase.Playing) return;
+            if (FinisherTick < ImpactTick) AdvanceFinisher(ImpactTick - FinisherTick);
+            AdvanceFinisher(DurationTicks - FinisherTick);
+        }
+
+        void AdvanceFinisher(int ticks)
+        {
+            frame += ticks;
+            FinisherTick += ticks;
+            if (FinisherTick == ImpactTick)
             {
                 var hit = Strike.Get(MoveId.Finisher);
                 var first = playerCast ? Resolve(hit, player, rival, FighterId.Player, FighterId.Rival) : null;
-                var second = rivalCast ? Resolve(hit, rival, player, FighterId.Rival, FighterId.Player) : null;
+                var second = !playerCast ? Resolve(hit, rival, player, FighterId.Rival, FighterId.Player) : null;
                 Publish(MatchPhase.Playing);
                 Notify(first, second, null, null);
             }
-            else if (FinisherTick >= RiceDurationTicks)
+            else if (FinisherTick >= DurationTicks)
             {
                 FinisherTick = 0;
                 if (player.Hp == 0 || rival.Hp == 0) EndRound();
                 else Publish(MatchPhase.Playing);
             }
             else Publish(MatchPhase.Playing);
-            return true;
         }
 
         public void Tick(InputFrame playerInput, InputFrame rivalInput)
         {
             if (rules != null && rules.LocalSkills && Snapshot.Phase == MatchPhase.Playing &&
-                TickRice(playerInput, rivalInput)) return;
+                TickFinisher(ref playerInput, ref rivalInput)) return;
             if (!AdvanceClock()) return;
             int levelA = player.Level, levelB = rival.Level;
             double x1 = player.X, x2 = rival.X;
@@ -195,6 +233,12 @@ namespace Cd.Combat
             bool interruptedB = a.HasValue && rival.Charging;
             var first = Resolve(a, player, rival, FighterId.Player, FighterId.Rival);
             var second = Resolve(b, rival, player, FighterId.Rival, FighterId.Player);
+            if (rules.LocalSkills)
+            {
+                if (a.HasValue) rivalMotion = default;
+                if (b.HasValue) playerMotion = default;
+                if (ChargeTick > 0) ResolveCharge(ref first, ref second);
+            }
             var progressA = Progress(FighterId.Player, player.Level > levelA, interruptedA);
             var progressB = Progress(FighterId.Rival, rival.Level > levelB, interruptedB);
             if (player.Hp == 0 || rival.Hp == 0)
@@ -225,7 +269,8 @@ namespace Cd.Combat
         {
             if (!hit.HasValue) return null;
             double before = target.Hp;
-            var kind = target.Receive(hit.Value, source.X <= target.X ? 1 : -1, source.Strength, source.DamagePercent);
+            var kind = target.Receive(hit.Value, source.X <= target.X ? 1 : -1, source.Strength,
+                source.DamagePercent, source.NextHit);
             int units = (int)Math.Round((before - target.Hp) * 100);
             var chain = source.Confirm(hit.Value, kind, units);
             return new CombatEvent(kind, frame, round, from, to, units / 100.0, hit.Value.Id,

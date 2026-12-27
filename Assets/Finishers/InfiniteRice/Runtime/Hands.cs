@@ -32,7 +32,9 @@ namespace InfiniteRice
             wrist.rotation=keep;
         }
         static float Underside(float r){
-            if(r<.081f)return 0;
+            // Let a fingertip pad roll across the foot ring. A hard 12 mm
+            // step here snapped the supporting fingers when the bowl turned.
+            if(r<.087f)return Lerp(0,.01575f,InverseLerp(.075f,.087f,r));
             if(r<.121f)return Lerp(.012f,.037f,InverseLerp(.081f,.121f,r));
             if(r<.15f)return Lerp(.037f,.063f,InverseLerp(.121f,.15f,r));
             if(r<.175f)return Lerp(.063f,.096f,InverseLerp(.15f,.175f,r));
@@ -53,8 +55,8 @@ namespace InfiniteRice
                 int sign=support?1:-1;
                 float after=Max(0,f-77);
                 float release=Ease(75.6f+i*.36f,79.4f+i*.5f,f);
-                V loc=support?new V(.161f-.009f*tighten,-.0325f+.004f*drive,.058f+.012f*drive):
-                    new V(-.192f-.0044f*tighten,.029f+.004f*tighten,.019f-.007f*drive);
+                V loc=support?new V(.161f-.009f*tighten,-.0325f+.004f*drive-.0007f*tighten-.0019f*Pulse(f,39,5.5f),.058f+.012f*drive):
+                    new V(-.1931f-.0044f*tighten,.029f+.004f*tighten,.019f-.007f*drive);
                 V contact=center+turn*(loc*scale);
                 Q facing;
                 if(support){
@@ -104,13 +106,19 @@ namespace InfiniteRice
                         V reach=end-pivot.position;
                         V correction;
                         if(support&&j!=4){
-                            float gap=(k==2?.0102f:.0145f)+.002f*(3-j)-.001f*tighten;
+                            float gap=(k==2?.0108f:.0145f)+.002f*(3-j)-.00065f*tighten;
                             float desired=Underside(radial.magnitude)-gap;
                             correction=V.up*Clamp(desired-b.y,-.045f,.039f);
                         }else{
                             float gap=Radius(b.y)+(j==4?.022f:j==3?.021f:j==2?.018f:j==1?.0165f:k==2?.010f:.014f);
                             if(!support&&j<4)gap+=.0024f*drive;
-                            float adjust=Clamp(gap-radial.magnitude,j==4?0:-.019f,.047f);
+                            // The right thumb braces the outside wall, then its last
+                            // joint folds over the lip. A one-sided clamp left it floating.
+                            if(!support&&j==4){
+                                float pad=k==0?.019f:k==1?.012f:-.0006f-.002f*tighten;
+                                gap=Radius(b.y)+pad;
+                            }
+                            float adjust=Clamp(gap-radial.magnitude,support&&j==4?0:-.019f,.047f);
                             correction=radial.normalized*adjust;
                         }
                         var q=Q.FromToRotation(reach,reach+turn*correction*scale);
@@ -159,7 +167,17 @@ namespace InfiniteRice
             Reach(1,target,turn,pole);
         }
         internal V MouthPoint=>Point("頭")+rig["頭"].rotation*Q.Inverse(headBind)*new V(0,.009f,-.076f);
-        internal V GrainOnTip=>Tip+(Tip-limbs[1,2].position).normalized*.0075f;
+        internal V GrainOnTip{
+            get{
+                // Cradle the kernel between the two pads, following the hand in 3D.
+                V wrist=limbs[1,2].position;
+                V axis=(fingers[1,1,0].position-wrist).normalized;
+                V palm=V.Cross(axis,fingers[1,0,0].position-fingers[1,3,0].position).normalized;
+                V radial=V.Cross(palm,axis);
+                V tip=Tip;
+                return tip+(tip-wrist).normalized*.00785f-radial*.00425f+palm*.00062f;
+            }
+        }
         // Apply after the additive expression keys so the lips actually meet.
         internal void Swallow(float f){
             float open=1-Ease(265.6f,267.25f,f)*(1-Ease(268,270.8f,f));
@@ -199,28 +217,15 @@ namespace InfiniteRice
             var thumb=fingers[1,4,0];
             thumb.rotation=Q.AngleAxis(8*Pulse(f,252,4)-7*Pulse(f,261,3)+11*Pulse(f,282,2.2f),across)*thumb.rotation;
             if(f>=255&&f<272){
-                float pull=Ease(261.6f,265,f);
-                var target=V.Lerp(Read(f).cheek+actor.position,MouthPoint+V.back*.004f,pull)
-                    +V.back*.015f*Sin(PI*pull);
-                float touch=Ease(257.65f,260.5f,f)*(1-Ease(265.6f,269.5f,f));
-                Reach(1,wrist.position+touch*(target-GrainOnTip),wrist.rotation,RightPole);
                 float look=Ease(255,258.5f,f)*(1-Ease(263,267,f));
                 var gaze=Q.Euler(-4*look,5*look,0);
                 foreach(var side in Signs){
                     var eye=rig[side>0?"目.L":"目.R"];
                     eye.rotation=gaze*eye.rotation;
                 }
-                skin.SetBlendShapeWeight(mouth,Clamp(skin.GetBlendShapeWeight(mouth)+12*Pulse(f,265,1.6f),0,100));
-            }
-            if(f>=275){
-                float swing=Pulse(f,281.35f,1.9f);
-                float settle=Pulse(f,284,2.7f);
-                float roll=Ease(280.6f,284.2f,f);
-                var orient=Q.AngleAxis(-11*roll,wrist.position-limbs[1,1].position)
-                    *Q.Euler(-3*settle,0,5*swing-2*settle)*wrist.rotation;
-                Reach(1,wrist.position+V.left*.07f*swing,orient,RightPole);
             }
             if(f<259||f>267&&f<277)SoftenWrist(1-Ease(275,277,f));
+            DirectHand(f);
         }
     }
 
@@ -230,17 +235,11 @@ namespace InfiniteRice
             if(a>265.6f&&a<270.8f)rig.Swallow(a);
             Enable(cheek,a<266.65f);
             if(a>=266.65f)return;
-            V chip=rig.Read(a).cheek+fish.localPosition;
+            V chip=rig.CheekPoint;
             var carried=V.Lerp(chip,rig.GrainOnTip,S(260.5f,261,a));
             cheek.position=V.Lerp(carried,rig.MouthPoint+V.forward*.012f,S(265,266.6f,a));
             cheek.rotation=Q.Euler(35,-29,17+31*S(260,266,a));
             cheek.localScale=V.one*1.12f*(1-S(266,266.65f,a));
-        }
-        void FaceCamera(float f,ref V7Performance.Shot lens){
-            if(f>=275){
-                lens.mm*=.88f+.1f*S(280,285,f);
-                lens.aim=(lens.aim+V.up*.039f*(1-S(279,283,f))).normalized;
-            }
         }
     }
 }

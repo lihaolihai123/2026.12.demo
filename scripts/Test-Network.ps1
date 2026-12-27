@@ -35,8 +35,8 @@ function Start-NetworkPeer([string]$role) {
     return [pscustomobject]@{ Process = $process; Log = $log }
 }
 
-function Wait-NetworkLog($peer, [string]$pattern) {
-    $limit = [DateTime]::UtcNow.AddSeconds(65)
+function Wait-NetworkLog($peer, [string]$pattern, [int]$timeoutSeconds = 65) {
+    $limit = [DateTime]::UtcNow.AddSeconds($timeoutSeconds)
     do {
         if ($peer.Process.HasExited) { throw "Player exited. See $($peer.Log)" }
         if (Test-Path -LiteralPath $peer.Log) {
@@ -72,14 +72,14 @@ try {
         Write-Host (Wait-NetworkLog $client '\[Duel\] playing=True local=P2')
         if ($Headless -and $Combat) {
             $results = foreach ($peer in @($server,$client)) {
-                Wait-NetworkLog $peer '\[Fight\] rematch' | Out-Null
+                Wait-NetworkLog $peer '\[Fight\] rematch' -timeoutSeconds 120 | Out-Null
                 $trace = Get-Content $peer.Log -Encoding UTF8
                 foreach ($pattern in @('P1 Blocked Normal','P1 GuardBroken Normal','P2 Hit Kick',
                     'power .*level=1,0','P1 Hit Ultimate','P1 Hit Heavy','P1 Hit Kick','P1 Hit Roundhouse',
-                    'P2 Hit Heavy .*combo=3 total=8450','P1 Hit Roundhouse .*combo=4 total=11880',
-                    'P1 Hit Ultimate .*combo=4 total=14250',
-                    'RoundEnded round=1 score=1-0','start round=2 score=1-0 hp=30000,30000 .*level=1,0',
-                    'MatchEnded round=2 score=2-0','rematch round=1 score=0-0 hp=30000,30000 .*level=0,0')) {
+                    'P2 Hit Heavy .*combo=3 total=3440','P1 Hit Roundhouse .*combo=4 total=4848',
+                    'P1 Hit Ultimate .*combo=4 total=5640',
+                    'RoundEnded round=1 score=1-0','start round=2 score=1-0 hp=50000,50000 energy=0,0 .*level=1,0',
+                    'MatchEnded round=2 score=2-0','rematch round=1 score=0-0 hp=50000,50000 energy=0,0 .*level=0,0')) {
                     if (!($trace -match $pattern)) { throw "Missing $pattern in $($peer.Log)" }
                 }
                 $events = $trace -match '\[Fight\] P[12] ' | ForEach-Object { $_ -replace ' energy=.*','' }

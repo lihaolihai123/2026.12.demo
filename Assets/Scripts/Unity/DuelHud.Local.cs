@@ -9,22 +9,23 @@ namespace Cd.Duel
         static readonly Color Cyan = new Color32(113,232,255,255), Gold = new Color32(255,214,97,255);
         DuelLessons guide;
         Text lessonTitle, lessonHint, lessonControls;
+        RectTransform lessonPanel, lessonKeys;
+        readonly Image[] lessonCaps = new Image[ConfirmStep + 1];
+        readonly Text[] lessonLetters = new Text[ConfirmStep + 1];
 
         internal sealed class LocalMeter
         {
             readonly Side side;
             readonly Text burstLabel;
             readonly Image energy, life;
-            readonly string burstKey, finishKey;
+            string burstKey;
             readonly Image[] motes = new Image[18];
             int lastSeconds = -1;
             bool active;
 
-            internal LocalMeter(Side s, bool first, Font font)
+            internal LocalMeter(Side s, Font font)
             {
                 side = s;
-                burstKey = first ? "L" : "6";
-                finishKey = first ? "O" : "9";
                 energy = s.energy.GetComponent<Image>();
                 life = s.life.GetComponent<Image>();
                 s.energy.segments = 10;
@@ -34,12 +35,21 @@ namespace Cd.Duel
                 burstLabel = s.energy.transform.parent.Find("Title").GetComponent<Text>();
                 burstLabel.font = font;
                 burstLabel.fontSize = 27;
+                burstLabel.resizeTextForBestFit = true;
+                burstLabel.resizeTextMinSize = 16;
+                burstLabel.resizeTextMaxSize = 27;
                 burstLabel.alignment = TextAnchor.MiddleCenter;
                 burstLabel.rectTransform.anchoredPosition = new Vector2(81,-24);
                 s.ready.rectTransform.anchoredPosition = new Vector2(245,-24);
                 s.ready.rectTransform.sizeDelta = new Vector2(184,42);
                 s.ready.fontSize = 25;
                 s.ready.alignment = TextAnchor.MiddleCenter;
+            }
+
+            internal void Bind(string key)
+            {
+                burstKey = key;
+                lastSeconds = -1;
             }
 
             internal void Aura(RectTransform canvas, Vector2 feet, float height, int remaining)
@@ -84,7 +94,8 @@ namespace Cd.Duel
                 {
                     active = boosted;
                     lastSeconds = seconds;
-                    burstLabel.text = boosted ? $"爆气 {seconds}s" : seconds > 0 ? $"冷却 {seconds}s" : burstKey+" 爆气";
+                    burstLabel.text = boosted ? $"爆气 {seconds}s" : seconds > 0 ? $"冷却 {seconds}s" :
+                        burstKey == "" ? "爆气" : burstKey+" 爆气";
                 }
                 burstLabel.color = boosted ? Gold : seconds == 0 && f.Token >= 50 ? Cyan : Color.white;
                 float glow = full ? .55f + .45f * Mathf.Sin(Time.time * 8f) : 0;
@@ -96,8 +107,7 @@ namespace Cd.Duel
                     f.State == FighterStateType.GettingUp ? "起身保护" :
                     f.State == FighterStateType.Parry ? "可反击" :
                     f.Move == MoveId.Heavy && follow ? "可空追" :
-                    full && side.fish ? finishKey+" 终结就绪" : follow ? "可追击" :
-                    full && f.Level == 0 ? "突破就绪" : f.Level > 0 ? "已突破" :
+                    full ? FinisherName(side.fish) : follow ? "可追击" : f.Level > 0 ? "已突破" :
                     f.Token >= 20 ? "脉冲就绪" : "命中蓄能";
                 side.ready.color = f.State == FighterStateType.Parry ? Gold : full ? Color.Lerp(Gold, Color.white, glow) : follow ? Gold :
                     f.Token >= 20 ? Cyan : Color.white;
@@ -107,36 +117,32 @@ namespace Cd.Duel
             }
         }
 
-        void SetupLocal(DuelLessons lessons)
+        void SetupLocal(DuelLessons lessons, bool cpu)
         {
             guide = lessons;
-            if (left.meter != null) return;
             EnsureFonts();
             var font = chinese ? chinese : left.ready.font;
-            left.meter = new LocalMeter(left,true,font);
-            right.meter = new LocalMeter(right,false,font);
-            foreach (var label in instructions.GetComponentsInChildren<Text>(true))
-            {
-                if (label.name == "Rules")
-                    label.text = "拳脚命中回蓝    L / 6 爆气消耗 50    O / 9 大肥鱼满蓝终结技";
-                if (label.name == "Action" && label.text.StartsWith("脉冲")) label.text = "脉冲   ·   20 能量";
-            }
-            if (guide == null) return;
+            left.meter ??= new LocalMeter(left,font);
+            right.meter ??= new LocalMeter(right,font);
+            RefreshLocalLabels(cpu);
+            if (lessonPanel) lessonPanel.gameObject.SetActive(guide != null);
+            if (guide == null || lessonPanel) return;
             var banner = new GameObject("教学指引",typeof(RectTransform),typeof(Image)).GetComponent<Image>();
             banner.raycastTarget = false;
             banner.color = new Color32(7,22,44,235);
             var r = banner.rectTransform;
+            lessonPanel = r;
             r.SetParent(transform,false);
             r.anchorMin = r.anchorMax = new Vector2(.5f,1);
-            r.sizeDelta = new Vector2(832,128);
-            r.anchoredPosition = new Vector2(0,-245);
+            r.sizeDelta = new Vector2(960,134);
+            r.anchoredPosition = new Vector2(0,-244);
             banner.gameObject.AddComponent<DuelShape>().bottom = new Color32(13,37,66,228);
             Text Label(string name, int size, float y, Color color)
             {
                 var t = new GameObject(name,typeof(RectTransform),typeof(Text)).GetComponent<Text>();
                 t.rectTransform.SetParent(r,false);
                 t.rectTransform.anchoredPosition = new Vector2(0,y);
-                t.rectTransform.sizeDelta = new Vector2(818,48);
+                t.rectTransform.sizeDelta = new Vector2(942,48);
                 t.raycastTarget = false;
                 t.font = font;
                 t.fontSize = size;
@@ -144,20 +150,60 @@ namespace Cd.Duel
                 t.alignment = TextAnchor.MiddleCenter;
                 return t;
             }
-            lessonTitle = Label("课次",24,42,Gold);
-            lessonHint = Label("目标",32,2,Color.white);
-            lessonControls = Label("教学按键",22,-41,Cyan);
+            lessonTitle = Label("课次",24,43,Gold);
+            lessonHint = Label("目标",30,2,Color.white);
+            lessonControls = Label("教学按键",21,-42,Cyan);
+            lessonKeys = Place(r, "搓招键位", 0,-22, 420,44);
+            for (int i=0;i<lessonCaps.Length;i++)
+            {
+                float x = (i - ConfirmStep * .5f) * 108;
+                lessonCaps[i] = Band(lessonKeys, x,0,94,40,Ink);
+                lessonLetters[i] = Caption(lessonKeys,"",x,0,94,24,Color.white);
+            }
         }
 
         void ShowLesson(in MatchSnapshot state)
         {
             intro.alpha = 0;
             mode.text = "新手教学";
-            lessonTitle.text = $"实战训练      {guide.Step:00}  /  {DuelLessons.Last}";
-            lessonHint.text = guide.Hint(state);
+            bool demo = guide.Demonstrating;
+            bool sequence = guide.MotionLesson;
+            bool pad = LocalPads.Pad(0) != null;
+            bool expand = sequence || pad;
+            lessonPanel.sizeDelta = new Vector2(960,expand ? 190 : 134);
+            lessonTitle.rectTransform.anchoredPosition = new Vector2(0,expand ? 69 : 43);
+            lessonHint.rectTransform.anchoredPosition = new Vector2(0,expand ? 29 : 2);
+            lessonControls.rectTransform.anchoredPosition = new Vector2(0,expand ? -69 : -42);
+            lessonTitle.color = demo ? Gold : Cyan;
+            string phase = demo ? sequence && guide.MotionIndex >= 0 ? "慢动作示范" : "角色示范" : "轮到你了";
+            lessonTitle.text = $"{guide.Step:00}  /  {DuelLessons.Last}      {guide.Title}      ·      {phase}";
+            string hint = guide.Hint(state);
+            lessonHint.text = pad ? PadHint(hint) : hint;
             lessonHint.color = guide.Passed ? Gold : Color.white;
-            lessonControls.text = guide.Step == DuelLessons.Last ? "Backspace  上一课     R  重练" :
-                "Backspace  上一课     R  重练     Tab  跳过";
+            lessonControls.text = pad ? lessonPadControls : (demo ? "Enter  开始练习" : "R  重练") + "     V  重看示范" +
+                (guide.Step > 1 ? "     Backspace  上一课" : "") +
+                (guide.Step < DuelLessons.Last ? "     Tab  下一课" : "") +
+                (guide.Step < 9 ? "     F4  终结技教学" : "");
+            if (lessonKeys.gameObject.activeSelf != sequence) lessonKeys.gameObject.SetActive(sequence);
+            if (pad) ShowPadInput(sequence);
+            if (!sequence) return;
+            bool rightward = guide.PlayerFish == (state.Player.Facing > 0);
+            // The recognizer resets to zero as soon as a command is accepted.
+            // Keep the confirm highlighted through the charge instead of
+            // pointing back at the first down input during those twelve ticks.
+            int progress = !demo && !guide.Retry && state.Player.Token < MatchRules.MaxEnergy ? ConfirmStep : guide.MotionIndex;
+            string down = pad ? "↓" : "S";
+            string diagonal = pad ? rightward ? "↘" : "↙" : rightward ? "S+D" : "S+A";
+            string side = pad ? rightward ? "→" : "←" : rightward ? "D" : "A";
+            for (int i=0; i<lessonCaps.Length; i++)
+            {
+                bool current = !guide.Passed && i == progress;
+                bool done = guide.Passed || i < progress;
+                lessonCaps[i].color = current ? Gold : done ? Cyan : new Color32(31,55,82,255);
+                lessonLetters[i].color = current || done ? Ink : Color.white;
+                lessonLetters[i].text = i == ConfirmStep ? LocalPads.Key(0,PadAction.Finish) :
+                    i == 0 ? down : i == 1 ? diagonal : side;
+            }
         }
     }
 }

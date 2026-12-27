@@ -9,7 +9,7 @@ namespace Cd.Combat
         public readonly int Frames, First, Last, Damage, Stun;
         public readonly double Reach, Height, Push;
 
-        // Local balance trial. Keep the released damage table for online rollback.
+        // Full duels share this damage table. Prototype matches retain raw damage.
         public int DamageFor(MatchRules rules) => !rules.LocalSkills ? Damage : Id switch
         {
             MoveId.Normal => 10,
@@ -30,7 +30,7 @@ namespace Cd.Combat
             _ => First
         };
 
-        // Freeze only the local battle clock. Inputs and the HUD keep updating.
+        // Confirmed contacts and re-simulation share this stop duration.
         public int LocalHitStop(CombatEventKind kind, int hits)
         {
             if (kind == CombatEventKind.Blocked) return 2;
@@ -46,20 +46,8 @@ namespace Cd.Combat
             };
         }
 
-        // Online prediction and authority must use identical timings.
-        public int HitStopTicks(CombatEventKind kind) =>
-            kind == CombatEventKind.Parried ? 5 : HitStopTicks(kind == CombatEventKind.Blocked);
-
-        public int HitStopTicks(bool blocked) => blocked ? 1 : Id switch
-        {
-            MoveId.Normal or MoveId.ShinTap => 1,
-            MoveId.BodyRush or MoveId.Lunge or MoveId.Hammer or MoveId.Elbow or MoveId.Sweep
-                or MoveId.AirPunch or MoveId.AirKick => 2,
-            MoveId.Kick or MoveId.Heavy => 2,
-            MoveId.Roundhouse or MoveId.Ultimate => 3,
-            MoveId.Finisher => 10,
-            _ => 0
-        };
+        public int HitStopTicks(CombatEventKind kind) => LocalHitStop(kind, 1);
+        public int HitStopTicks(bool blocked) => HitStopTicks(blocked ? CombatEventKind.Blocked : CombatEventKind.Hit);
 
         Strike(MoveId id, int frames, int first, int last, int damage, int stun,
             double reach, double height, double push)

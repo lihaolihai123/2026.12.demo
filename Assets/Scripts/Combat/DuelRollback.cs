@@ -37,6 +37,7 @@ namespace Cd.Combat
 
     // Entire deterministic state at the end of one host tick, including the input
     // queues that are still advancing while a hit freezes both characters.
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential, Pack = 4)]
     public struct RollbackFrame
     {
         public DuelCheckpoint Match;
@@ -70,10 +71,51 @@ namespace Cd.Combat
 
         public DuelRollback() => simulation.EventRaised += OnSimulatedEvent;
 
-        void OnSimulatedEvent(CombatEvent e)
+        public static int ContactStop(in CombatEvent e, int cinematicTick)
         {
-            if (e.Kind is CombatEventKind.Hit or CombatEventKind.Blocked or CombatEventKind.GuardBroken or CombatEventKind.Parried)
-                frozen = Math.Max(frozen, Strike.Get(e.Move).HitStopTicks(e.Kind));
+            if (cinematicTick > 0 || e.Kind is not (CombatEventKind.Hit or CombatEventKind.Blocked
+                or CombatEventKind.GuardBroken or CombatEventKind.Parried)) return 0;
+            return Strike.Get(e.Move).LocalHitStop(e.Kind, e.ComboHits);
+        }
+
+        void OnSimulatedEvent(CombatEvent e) =>
+            frozen = Math.Max(frozen, ContactStop(e, simulation.FinisherTick));
+
+        // The host and every replay use the same modal input boundaries. Keep the
+        // sequence cursors, so repeated packets cannot fire old punches on return.
+        public static void Advance(MatchController game, InputFrame a, InputFrame b,
+            ref DuelInputReceiver first, ref DuelInputReceiver second, ref int hitStop)
+        {
+            bool film = game.FinisherTick > 0, clash = game.ClashTick > 0;
+            if (hitStop > 0)
+            {
+                hitStop--;
+                game.TickHitStop();
+            }
+            else
+            {
+                if (film) a = b = default;
+                else if (clash)
+                {
+                    a = new InputFrame { NormalPressed = a.NormalPressed };
+                    b = new InputFrame { NormalPressed = b.NormalPressed };
+                }
+                else
+                {
+                    var state = game.Snapshot;
+                    if (state.Player.State is FighterStateType.KnockedDown or FighterStateType.GettingUp)
+                        a = first.OnFloor();
+                    if (state.Rival.State is FighterStateType.KnockedDown or FighterStateType.GettingUp)
+                        b = second.OnFloor();
+                }
+                game.Tick(a, b);
+            }
+            if (film != (game.FinisherTick > 0) || clash != (game.ClashTick > 0))
+            {
+                first.ClearPending();
+                second.ClearPending();
+            }
+            if (game.Snapshot.IsRoundOver) hitStop = 0;
         }
 
         public void Reset()
@@ -112,13 +154,12 @@ namespace Cd.Combat
             var sample = keys.HeldOnly();
             var a = host.PredictHeld(frozen > 0);
             var b = guest.Read(true, history, sample, frozen > 0);
-            if (frozen > 0) { frozen--; simulation.TickHitStop(); }
-            else simulation.Tick(a, b);
+            Advance(simulation, a, b, ref host, ref guest, ref frozen);
         }
 
         static bool Changed(in FighterCheckpoint a, in FighterCheckpoint b) =>
             a.State != b.State || a.Frame != b.Frame || a.StrikeId != b.StrikeId ||
-            a.HpUnits != b.HpUnits || a.Facing != b.Facing || Math.Abs(a.X - b.X) > .00001 ||
+            a.HpUnits != b.HpUnits || a.Token != b.Token || a.Facing != b.Facing || Math.Abs(a.X - b.X) > .00001 ||
             Math.Abs(a.Y - b.Y) > .00001;
 
         // The ack is an input sequence, not a render frame or the round clock. A missing
@@ -145,7 +186,10 @@ namespace Cd.Combat
                     sent - through < Capacity && through > discarded)
                 {
                     ref var predicted = ref ring[through % Capacity].After;
-                    if (Changed(predicted.Match.Player, server.Match.Player) ||
+                    if (predicted.Match.ChargeTick != server.Match.ChargeTick ||
+                        predicted.Match.ClashTick != server.Match.ClashTick ||
+                        predicted.Match.FinisherTick != server.Match.FinisherTick ||
+                        Changed(predicted.Match.Player, server.Match.Player) ||
                         Changed(predicted.Match.Rival, server.Match.Rival) || predicted.HitStop != server.HitStop)
                         Corrections++;
                 }

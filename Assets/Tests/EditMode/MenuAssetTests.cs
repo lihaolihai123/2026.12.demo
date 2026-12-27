@@ -9,7 +9,7 @@ namespace Cd.Combat.Tests
     public class MenuAssetTests
     {
         const string Menu = "Assets/Scenes/MainMenu.unity";
-        static readonly string[] Stages = { "CloudeDuel", "SunsetShrine", "CyberSakura", "RomanColosseum", "AutumnGorge" };
+        static readonly string[] Stages = { "SunsetShrine", "CyberSakura", "RomanColosseum", "AutumnGorge" };
 
         [Test]
         public void PhotonUsesMainlandChinaOnly()
@@ -56,7 +56,7 @@ namespace Cd.Combat.Tests
         }
 
         [Test]
-        public void PlayerLoadsMenuFirstAndCanReachAllFiveArenas()
+        public void PlayerLoadsMenuFirstAndCanReachAllArenas()
         {
             var scenes = EditorBuildSettings.scenes.Where(s => s.enabled).Select(s => s.path).ToArray();
             Assert.AreEqual(Menu, scenes.First());

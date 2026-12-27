@@ -197,14 +197,17 @@ namespace Cd.Combat.Tests
         }
 
         [Test]
-        public void OnlineStillUsesOriginalWalkingAndDirectionalRules()
+        public void OnlineWalkKeepsForwardSpeedAndDoesNotBecomeADashAttackAfterRestore()
         {
             game.StartOnlineMatch(true, false);
             double x = Me.X;
             Wait(10, Right);
-            Assert.AreEqual(x + 10 * MatchRules.OnlineDuel.MoveSpeed / 60, Me.X, .00001);
+            Assert.AreEqual(x + 10 * MatchRules.OnlineDuel.MoveSpeed * 1.2 / 60, Me.X, .00001);
+            var checkpoint = game.CaptureOnline();
+            game = new MatchController();
+            game.RestoreOnline(checkpoint);
             game.Tick(ForwardPunch);
-            Assert.AreEqual(MoveId.BodyRush, Me.Move);
+            Assert.AreEqual(MoveId.Normal, Me.Move);
         }
     }
 }

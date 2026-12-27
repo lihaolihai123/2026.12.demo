@@ -11,7 +11,7 @@ namespace ArenaDemo.Networking
     {
         public readonly Keyboard Device = InputSystem.AddDevice<Keyboard>();
         DuelMovement.CombatFrame current;
-        int roundKey, lastA, lastB, priorLevel;
+        int roundKey, lastA, lastB, priorLevel, powerAt;
         bool ended, sawFinal, finished;
 
         public void Dispose()
@@ -35,11 +35,21 @@ namespace ArenaDemo.Networking
                     if (current.Round == 1)
                     {
                         if (t is >= 60 and < 210 && (t-60)%40 < 6) keys.Press(Key.J);
-                        if (t is >= 350 and < 550) keys.Press(Key.E);
-                        if (t is >= 560 and < 566) keys.Press(Key.Space);
-                        if (t is >= 640 and < 646) keys.Press(Key.U);
-                        if (t is >= 710 and < 716) keys.Press(Key.K);
-                        if (t >= 780 && (t-780)%82 < 6) keys.Press(Key.I);
+                        // Guard damage no longer builds meter. Earn it with
+                        // clean contacts before trying the 180-tick charge.
+                        if (t >= 350 && current.First.Level == 0)
+                        {
+                            if (current.First.Token >= MatchRules.MaxEnergy) keys.Press(Key.E);
+                            else if ((t - 350) % 63 < 6) keys.Press(Key.I);
+                        }
+                        if (current.First.Level > 0)
+                        {
+                            int since = t - powerAt;
+                            if (since is >= 15 and < 21) keys.Press(Key.Space);
+                            if (since is >= 95 and < 101) keys.Press(Key.U);
+                            if (since is >= 180 and < 186) keys.Press(Key.K);
+                            if (since >= 250 && (since - 250) % 63 < 6) keys.Press(Key.I);
+                        }
                     }
                     else
                     {
@@ -73,7 +83,8 @@ namespace ArenaDemo.Networking
             if (roundKey != state.RoundKey)
             {
                 roundKey = state.RoundKey;
-                lastA = lastB = priorLevel = 0;
+                lastA = lastB = powerAt = 0;
+                priorLevel = state.First.Level;
                 ended = false;
                 Write(sawFinal ? "rematch" : "start");
                 if (sawFinal) { finished = true; return; }
@@ -91,6 +102,7 @@ namespace ArenaDemo.Networking
             if (priorLevel != state.First.Level)
             {
                 priorLevel = state.First.Level;
+                powerAt = DuelMovement.Rules.RoundFrames - state.Remaining;
                 Write("power");
             }
             if (!ended && state.View().IsRoundOver && state.EndTicks > 35)

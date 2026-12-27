@@ -19,11 +19,12 @@ namespace ArenaDemo.Networking.Editor
                 throw new BuildFailedException("缺少启动器或基础版清单。请先恢复原文件，首次发布请参照 Docs/Adventure.md。");
 
             BuildAdventure();
+            string encoder = System.IO.Path.Combine(EditorApplication.applicationContentsPath, "Tools", "7z.exe");
             var start = new System.Diagnostics.ProcessStartInfo
             {
                 FileName = System.IO.Path.Combine(System.Environment.SystemDirectory,
                     "WindowsPowerShell", "v1.0", "powershell.exe"),
-                Arguments = "-NoProfile -NonInteractive -File \"" + script + "\"",
+                Arguments = "-NoProfile -NonInteractive -File \"" + script + "\" -SevenZipPath \"" + encoder + "\"",
                 WorkingDirectory = project,
                 UseShellExecute = false,
                 CreateNoWindow = true,
@@ -55,7 +56,9 @@ namespace ArenaDemo.Networking.Editor
         {
             var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
             {
-                scenes = new[] { "Assets/Scenes/MainMenu.unity", "Assets/Scenes/CloudeDuel.unity",
+                // S1 uses scene indices in sharedassets file names. Keep the retired
+                // street's index empty so unchanged arena streams still match the base.
+                scenes = new[] { "Assets/Scenes/MainMenu.unity", "Assets/Scenes/S1Reserved.unity",
                     "Assets/Scenes/SunsetShrine.unity", "Assets/Scenes/CyberSakura.unity",
                     "Assets/Scenes/RomanColosseum.unity", "Assets/Scenes/AutumnGorge.unity" },
                 locationPathName = "Builds/Adventure/Adventure.exe",
@@ -72,11 +75,11 @@ namespace ArenaDemo.Networking.Editor
 
         [MenuItem("Tools/Networking/Build Windows Movement")]
         public static void BuildMovement()
-            => BuildScene("CloudeDuel", "DuelMovement");
+            => BuildScene("SunsetShrine", "DuelMovement");
 
         [MenuItem("Tools/Networking/Build Windows Combat")]
         public static void BuildCombat()
-            => BuildScene("CloudeDuel", "DuelCombo2");
+            => BuildScene("SunsetShrine", "DuelCombo2");
 
         static void BuildScene(string scene, string name)
         {

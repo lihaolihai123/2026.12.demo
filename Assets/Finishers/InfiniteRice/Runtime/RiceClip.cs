@@ -5,7 +5,7 @@ namespace InfiniteRice
 {
     public sealed class RiceClip : PlayableAsset, ITimelineClipAsset
     {
-        [Tooltip("First Blender frame, one-based at 30 fps.")] public float sourceFrame=1;
+        [Tooltip("First sequence frame, one-based at 30 fps.")] public float sourceFrame=1;
         public ClipCaps clipCaps=>ClipCaps.SpeedMultiplier | ClipCaps.ClipIn;
         public override Playable CreatePlayable(PlayableGraph graph,GameObject owner)
         {

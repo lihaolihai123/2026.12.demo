@@ -41,13 +41,19 @@ namespace Cd.Duel
                 case Page.Ladder:
                     if (dx != 0) ShiftBoard(dx);
                     if (k.rKey.wasPressedThisFrame) directory.Connect();
+                    else if (enter) Back();
                     break;
                 case Page.Friends:
                     if (k.ctrlKey.isPressed && k.vKey.wasPressedThisFrame) PasteCode();
                     if (k.backspaceKey.wasPressedThisFrame && invite.Length > 0)
                     { invite = invite.Substring(0, invite.Length - 1); refresh = true; }
                     if (k.tabKey.wasPressedThisFrame) { focusCode = !focusCode; refresh = true; }
-                    if (enter) Connect(false, !focusCode && invite == "");
+                    if (enter) Connect(false, !focusCode);
+                    break;
+                case Page.Pads:
+                    if (enter) JoinSeat(null);
+                    else if (k.fKey.wasPressedThisFrame) SwapSeats();
+                    else if (k.backspaceKey.wasPressedThisFrame) CancelSeat(null);
                     break;
                 case Page.Select:
                     if (k.hKey.wasPressedThisFrame) { optionsBack = page; Show(Page.Keys); }
@@ -64,6 +70,9 @@ namespace Cd.Duel
                     if (k.gKey.wasPressedThisFrame && Table) Table.Send(RoomOp.Greet);
                     break;
                 case Page.Story: if (enter) NextLine(); break;
+                case Page.Options:
+                    AdjustOptions(new Vector2Int(dx, -dy), enter);
+                    break;
                 case Page.Battle:
                     if (k.f1Key.wasPressedThisFrame) { Pause(); PauseAction(1); }
                     break;
@@ -71,8 +80,15 @@ namespace Cd.Duel
                     if (dy != 0) { int len = PauseLabels.Length; pauseIndex = (pauseIndex + dy + len) % len; refresh = true; }
                     if (enter) PauseAction(pauseIndex); break;
                 case Page.Keys: if (k.f1Key.wasPressedThisFrame) Back(); break;
-                case Page.Results: if ((enter || k.rKey.wasPressedThisFrame) && (ranked || !Online || room.Host)) Rematch(); break;
-                case Page.Confirm: if (enter) Back(); break;
+                case Page.Results:
+                    if (dx != 0) ShiftResult(dx);
+                    if (enter) PickResult(resultIndex);
+                    else if (k.rKey.wasPressedThisFrame && FirstResult == 0) Rematch();
+                    break;
+                case Page.Confirm:
+                    if (dx != 0) { confirmExit = dx > 0; refresh = true; }
+                    if (enter) AcceptExit();
+                    break;
             }
         }
 
@@ -121,9 +137,10 @@ namespace Cd.Duel
             }
             ui.Header("空岛广场", "SKY LOBBY", room.Code + "     /     " + count + " 人 · 4 席");
             ui.Button(room.Host ? "房主等待挑战" : snapshot.Guest == PlayerRef.None ? "挑战房主" : "对战进行中", 491, 277, 298, 61, Sit, true);
-            ui.Button("G   打招呼", 1001, 588, 226, 53, () => Table.Send(RoomOp.Greet));
-            ui.Label(message == "" ? "同区自动入场  ·  房主守擂，挑战者按 Enter 入座。" : message, 45, 582, 909, 60, 21, Ivory, Left);
-            ui.Footer("WASD   移动    /    G   打招呼    /    Enter   对战台    ·    房主离开将解散广场。", Back, "离开");
+            ui.Button(Nav("X","G") + "   打招呼", 1001, 588, 226, 53, () => Table.Send(RoomOp.Greet));
+            ui.Label(message == "" ? $"同区自动入场  ·  房主守擂，挑战者按 {Nav("A","Enter")} 入座。" : message, 45, 582, 909, 60, 21, Ivory, Left);
+            PadFooter((MenuPad == null ? "WASD" : "左摇杆 / 十字键") +
+                $"   移动    /    {Nav("X","G")}   打招呼    /    {Nav("A","Enter")}   对战台    ·    房主离开将解散广场。", Back, "离开");
         }
         void UpdatePlaza(Keyboard k)
         {
@@ -134,9 +151,11 @@ namespace Cd.Duel
                 if (seen[i] != visitor.Player) { refresh = true; return; }
                 if (visitor.Player == PlayerRef.None) continue;
                 var pos = visitor.Position;
-                if (visitor.Player == room.Runner.LocalPlayer && k != null)
+                if (visitor.Player == room.Runner.LocalPlayer)
                 {
-                    var d = new Vector2((k.dKey.isPressed ? 1 : 0) - (k.aKey.isPressed ? 1 : 0), (k.sKey.isPressed ? 1 : 0) - (k.wKey.isPressed ? 1 : 0));
+                    var d = PlazaDirection(MenuPad);
+                    if (d == Vector2.zero && k != null)
+                        d = new Vector2((k.dKey.isPressed ? 1 : 0) - (k.aKey.isPressed ? 1 : 0), (k.sKey.isPressed ? 1 : 0) - (k.wKey.isPressed ? 1 : 0));
                     plazaPoint += d.normalized * (Time.unscaledDeltaTime * 300);
                     plazaPoint.x = Mathf.Clamp(plazaPoint.x, 86, 1194); plazaPoint.y = Mathf.Clamp(plazaPoint.y, 404, 519);
                     if (Time.unscaledTime >= nextMove && (plazaPoint - pos).sqrMagnitude > 1)

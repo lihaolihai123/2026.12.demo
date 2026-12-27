@@ -1,6 +1,6 @@
 ﻿# Run -Full once to publish a base. Subsequent builds produce one cumulative patch.
 [CmdletBinding()]
-param([switch]$Full, [string]$PlayerPath, [switch]$PrepareOnly)
+param([switch]$Full, [string]$PlayerPath, [switch]$PrepareOnly, [string]$SevenZipPath)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 if (!$PlayerPath) { $PlayerPath = Join-Path $root 'Builds\Adventure' }
@@ -154,6 +154,11 @@ try {
         }
     }
     $key = Open-AdventurePublisher
+    # The S1 launcher reads ZIP Store/Deflate. Only hand large Unity assets to the
+    # Editor's bundled encoder, leaving signatures, guides and custom paths intact.
+    $highCompression = [Collections.Generic.List[string]]::new()
+    $useEncoder = !$Full -and $SevenZipPath -and [IO.File]::Exists($SevenZipPath)
+    if ($useEncoder) { $SevenZipPath = (Get-Item -LiteralPath $SevenZipPath).FullName }
     $fileStream = [IO.File]::Open($payload, [IO.FileMode]::CreateNew)
     try {
         $archive = [IO.Compression.ZipArchive]::new($fileStream,[IO.Compression.ZipArchiveMode]::Create,$true,$utf8)
@@ -164,11 +169,26 @@ try {
                 Add-AdventureEntry $archive 'Patch.sig' ($key.SignData($manifest, 'SHA256'))
             }
             foreach ($name in $changed) {
+                if ($useEncoder -and $name.StartsWith('Adventure_Data/') -and
+                    $name -cmatch '^[a-zA-Z0-9_./-]+$' -and
+                    (Get-Item -LiteralPath $sources[$name]).Length -ge 16MB) {
+                    $highCompression.Add($name)
+                    continue
+                }
                 [IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
                     $archive, $sources[$name], $name, [IO.Compression.CompressionLevel]::Optimal) | Out-Null
             }
         } finally { $archive.Dispose() }
     } finally { $fileStream.Dispose() }
+
+    if ($highCompression.Count -gt 0) {
+        $entries = $highCompression.ToArray()
+        Push-Location -LiteralPath $player
+        try {
+            & $SevenZipPath a -tzip -sae -mm=Deflate -mx=7 -mfb=128 -mpass=2 -mmt=6 -bb1 -bd -y -- $payload @entries
+            if ($LASTEXITCODE -ne 0) { throw "ZIP compression failed ($LASTEXITCODE)." }
+        } finally { Pop-Location }
+    }
 
     if ($Full) {
         Add-Type -AssemblyName System.Drawing

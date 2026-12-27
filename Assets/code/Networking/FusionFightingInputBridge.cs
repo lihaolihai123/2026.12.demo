@@ -28,7 +28,7 @@ namespace ArenaDemo.Networking
         internal MatchSnapshot Predict(in RollbackFrame state, int ack, bool blocked)
         {
             var copy = duelKeys;
-            var pending = copy.TakeLocal();
+            var pending = copy.TakeOffline();
             pending.ClearAttackBuffer = clearAttacks;
             var stream = attacks;
             return Rollback.Reconcile(state, ack, pending, stream.Write(pending), blocked);
@@ -43,15 +43,20 @@ namespace ArenaDemo.Networking
             clearAttacks = false;
         }
 
-        internal void SampleDuel(InputFrame keys, bool rematch)
+        internal void SampleDuel(InputFrame keys, bool rematch, bool clash)
         {
             // The authoritative state decides whether an attack held with guard is a parry counter.
-            duelKeys.SampleLocal(keys, true);
+            // Preserve a fast roll and confirm, even if several render frames
+            // land between two Fusion input callbacks.
+            duelKeys.SampleOffline(keys, true);
             SetMove(new Vector2(keys.Horizontal, 0));
             SetButton(FightButton.Crouch, keys.Crouch);
             SetButton(FightButton.Guard, keys.Guard);
             SetButton(FightButton.Breakthrough, keys.BreakthroughHeld);
             SetButton(FightButton.Rematch, rematch);
+            // An ordinary jab sent before the clash appeared must never
+            // count as the guest's first (and only) timing attempt.
+            SetButton(FightButton.Clash, clash);
         }
 
         /// <summary>由后续 InputAdapter 每帧更新；Fusion 在网络 Tick 取样并发送。</summary>
@@ -116,13 +121,19 @@ namespace ArenaDemo.Networking
             if (inputRunner != runner)
                 return;
 
-            var keys = duelKeys.TakeLocal();
+            var keys = duelKeys.TakeOffline();
             keys.ClearAttackBuffer = clearAttacks;
             clearAttacks = false;
             if (keys.JumpPressed) pressedSinceLastInput.Set(FightButton.Jump, true);
             int history = duelRound != 0 ? attacks.Write(keys) : 0;
             var sampledButtons = buttons;
-            if (duelRound != 0) sampledButtons.Set(FightButton.Crouch, keys.Crouch);
+            if (duelRound != 0)
+            {
+                sampledButtons.Set(FightButton.Crouch, keys.Crouch);
+                sampledButtons.Set(FightButton.Guard, keys.Guard);
+                sampledButtons.Set(FightButton.Breakthrough, keys.BreakthroughHeld);
+                sampledButtons.Set(FightButton.BothDirections, keys.Left && keys.Right);
+            }
             input.Set(new FightingInputFrame
             {
                 Move = duelRound == 0 ? move : new Vector2(keys.Horizontal, 0),

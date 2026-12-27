@@ -21,20 +21,22 @@ namespace Cd.Duel
         [SerializeField, Min(0)] int firstFrame = 1;
         [SerializeField] Loop[] loops = System.Array.Empty<Loop>();
 
-        double startTime;
+        internal CloudeDuel Duel { private get; set; }
+        double elapsed;
         long lastFrame;
 
         void OnEnable()
         {
+            elapsed = 0;
             lastFrame = -1;
         }
 
         void LateUpdate()
         {
-            // 用场景时间定位源帧。掉帧时直接追上时间，高刷新率下不重复采样。
-            double now = Time.timeAsDouble;
-            if (lastFrame < 0) startTime = now;
-            long frame = (long)((now - startTime) * sourceFps);
+            // 本地暂停及终结技期间停在采样帧，回到对战后从原处续播。
+            if (lastFrame >= 0 && Duel && Duel.FreezeScenery) return;
+            if (lastFrame >= 0) elapsed += Time.deltaTime;
+            long frame = (long)(elapsed * sourceFps);
             if (frame == lastFrame) return;
             lastFrame = frame;
 

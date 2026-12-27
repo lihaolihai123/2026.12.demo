@@ -212,18 +212,19 @@ namespace Cd.Combat.Tests
         }
 
         [Test]
-        public void OnlineTechniquesUseRoomPicksWithoutEnablingLocalMeter()
+        public void OnlineTechniquesUseRoomPicksAndParryAwardsNoMeter()
         {
             game.StartOnlineMatch(true,false);
             game.Tick(D); Wait(3); game.Tick(D);
             Assert.AreEqual(Dash,Me.State);
             Wait(21,D,A);
+            game.Tick(default);
             game.Tick(new InputFrame{Right=true,NormalPressed=true});
             Assert.AreEqual(MoveId.BodyRush,Me.Move);
             Wait(8);Wait(2,default,H);
             Assert.AreEqual(Parry,Them.State);
-            Assert.AreEqual(300,Them.Hp);
-            Assert.AreEqual(50,Me.Token);
+            Assert.AreEqual(500,Them.Hp);
+            Assert.AreEqual(0,Me.Token);
             Wait(32);game.Tick(W);game.Tick(K);
             Assert.AreEqual(MoveId.AirKick,Me.Move);
             Assert.AreEqual(game.Snapshot,game.CaptureOnline().View());

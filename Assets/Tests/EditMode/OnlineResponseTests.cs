@@ -8,15 +8,15 @@ namespace Cd.Combat.Tests
         static readonly InputFrame Kick = new() { KickPressed = true };
         static readonly InputFrame Guard = new() { Guard = true };
 
-        [TestCase(MoveId.Normal, 5, 1)]
-        [TestCase(MoveId.Kick, 8, 2)]
-        [TestCase(MoveId.Heavy, 10, 2)]
-        [TestCase(MoveId.Roundhouse, 14, 3)]
-        [TestCase(MoveId.Ultimate, 10, 3)]
+        [TestCase(MoveId.Normal, 5, 2)]
+        [TestCase(MoveId.Kick, 8, 3)]
+        [TestCase(MoveId.Heavy, 10, 5)]
+        [TestCase(MoveId.Roundhouse, 14, 6)]
+        [TestCase(MoveId.Ultimate, 10, 6)]
         public void BothPlayersUseSharedTiming(MoveId id, int start, int stop)
         {
             Assert.IsTrue(MatchRules.OnlineDuel.LocalAttackTiming);
-            Assert.AreEqual(1, Strike.Get(id).HitStopTicks(true));
+            Assert.AreEqual(2, Strike.Get(id).HitStopTicks(true));
             Assert.AreEqual(stop, Strike.Get(id).HitStopTicks(false));
             var attack = new InputFrame {
                 NormalPressed = id == MoveId.Normal, KickPressed = id == MoveId.Kick,
@@ -27,6 +27,12 @@ namespace Cd.Combat.Tests
             {
                 var game = new MatchController();
                 game.StartMatch(MatchRules.OnlineDuel);
+                if (id == MoveId.Ultimate)
+                {
+                    var state = game.CaptureOnline();
+                    state.Player.Token = state.Rival.Token = MatchRules.OnlineDuel.PulseCost;
+                    game.RestoreOnline(state);
+                }
                 for (int i = 0; i < 20; i++)
                     game.Tick(new InputFrame { Right = true }, new InputFrame { Left = true });
                 var sender = new DuelAttackStream();
@@ -37,7 +43,7 @@ namespace Cd.Combat.Tests
                     var input = receiver.Read(true, history, default, false);
                     game.Tick(guest ? default : input, guest ? input : default);
                     var hp = guest ? game.Snapshot.Player.Hp : game.Snapshot.Rival.Hp;
-                    Assert.AreEqual(300 - (i == start ? Strike.Get(id).Damage : 0), hp);
+                    Assert.AreEqual(500 - (i == start ? Strike.Get(id).DamageFor(MatchRules.LocalDuel) : 0), hp);
                 }
             }
         }

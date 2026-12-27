@@ -18,6 +18,20 @@ namespace ArenaDemo.Networking
 
         public bool IsHeld(FightButton button) => Buttons.IsSet(button);
 
+        // Keep the raw simultaneous key state through a quick reversal. The
+        // combat step decides which direction takes priority, on both peers.
+        public Cd.Combat.InputFrame DuelHeld()
+        {
+            bool both = IsHeld(FightButton.BothDirections);
+            return new Cd.Combat.InputFrame
+            {
+                Left = both || Move.x < -.5f, Right = both || Move.x > .5f,
+                Crouch = IsHeld(FightButton.Crouch),
+                Guard = IsHeld(FightButton.Guard),
+                BreakthroughHeld = IsHeld(FightButton.Breakthrough)
+            };
+        }
+
         public bool WasPressed(FightButton button, NetworkButtons previous)
         {
             return Pressed.IsSet(button) || (Buttons.IsSet(button) && !previous.IsSet(button));
@@ -47,6 +61,8 @@ namespace ArenaDemo.Networking
         Heavy = 10,
         Roundhouse = 11,
         Pulse = 12,
-        Rematch = 13
+        Rematch = 13,
+        BothDirections = 14,
+        Clash = 15
     }
 }

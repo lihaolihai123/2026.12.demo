@@ -11,7 +11,7 @@ namespace Cd.Duel
         const TextAnchor Left = TextAnchor.MiddleLeft, Right = TextAnchor.MiddleRight, Center = TextAnchor.MiddleCenter;
         static readonly string[] Modes = { "好友房间", "本地双人", "电脑陪练", "在线大厅", "排位对战", "剧情序章", "新手教学", "系统设置" };
         static readonly string[] English = { "ROOM MATCH", "LOCAL VS", "TRAINING", "SKY LOBBY", "RANKED", "STORY", "TUTORIAL", "OPTIONS" };
-        static readonly string[] Details = { "创建中国区房间或粘贴好友发来的完整房间码。", "两名玩家使用同一键盘，分别选择角色。", "选择你的角色与电脑对手，练习连招。", "中国区四人广场  ·  挑战房主或向同伴打招呼。", "中国区真人匹配，三局两胜。查看本赛季排行榜。", "阅读序章《消失的一秒》，进入练习战。", "在秋日峡谷练习基础操作、爆气与大肥鱼的终结技。", "调整音量和显示模式，查看按键与连招。" };
+        static readonly string[] Details = { "创建中国区房间或粘贴好友发来的完整房间码。", "键盘双人、键盘与手柄或双手柄同屏对战。", "选择你的角色与电脑对手，练习连招。", "中国区四人广场  ·  挑战房主或向同伴打招呼。", "中国区真人匹配，三局两胜。查看本赛季排行榜。", "阅读序章《消失的一秒》，进入练习战。", "13 课角色示范与跟练，进入后按 F4 直达终结技。", "调整声音、显示、手柄按键与震动，查看连招。" };
         const string RegionLabel = "中国大陆  ·  CN";
         void Render()
         {
@@ -22,6 +22,8 @@ namespace Cd.Duel
                 case Page.Battle: ui.Hit("对战菜单", 522, 664, 237, 55, Pause); break;
                 case Page.Title: TitleScreen(); break;
                 case Page.Home: Home(); break;
+                case Page.Pads: Seats(); break;
+                case Page.PadOptions: PadSettings(); break;
                 case Page.Rank: RankHub(); break;
                 case Page.Ladder: Leaderboard(); break;
                 case Page.Queue: Matchmaking(); break;
@@ -31,7 +33,7 @@ namespace Cd.Duel
                     Hero(); PanelBox(80, 168, 480, 380);
                     ui.Label(message, 94, 237, 452, 64, 32, Ivory, Center, true);
                     ui.Label("正在连接  ·  " + RegionLabel, 100, 319, 440, 36, 20, Soft);
-                    ui.Button("取消连接", 148, 412, 344, 60, Back); break;
+                    ui.Button(Nav("B","Esc") + "   取消连接", 148, 412, 344, 60, Back); break;
                 case Page.Select: Selection(); break;
                 case Page.Stage: Stage(); break;
                 case Page.Standby: Standby(); break;
@@ -44,8 +46,10 @@ namespace Cd.Duel
                     ui.Fill(0, 0, 1280, 720, Alpha(Ink, .86f)); PanelBox(320, 207, 640, 301);
                     ui.Label(ranked ? "确定认输并离开排位赛？" : room && room.Host ? "解散房间并离开？" : "离开当前对战？", 332, 239, 616, 68, 35, Ivory, Center, true);
                     ui.Label(ranked ? "开战后离开计为一负，最多扣 15 分。" : room && room.Host ? "所有连接的玩家都会离开本房间。" : "当前对局进度不会保留。", 360, 314, 560, 42, 21, Soft);
-                    ui.Button("取消", 379, 398, 240, 60, Back, true);
-                    ui.Button("确认离开", 661, 398, 240, 60, () => { if (ranked) Concede(); else Leave(Page.Home); }); break;
+                    ui.Button("取消", 379, 398, 240, 60, Back, !confirmExit);
+                    ui.Button("确认离开", 661, 398, 240, 60, () => { confirmExit = true; AcceptExit(); }, confirmExit);
+                    ui.Label("← →   选择    /    " + Nav("A","Enter") + "   确认    /    " + Nav("B","Esc") + "   取消",373,460,534,38,18,Soft);
+                    break;
             }
         }
         void PanelBox(int x, int y, int w, int h)
@@ -62,7 +66,8 @@ namespace Cd.Duel
             ui.Button("好友联机", 437, 602, 195, 52, () => Show(Page.Friends));
             ui.Button("本地双人", 648, 602, 195, 52, () => StartLocal(false));
             ui.Button("新手教学", 78, 602, 195, 52, StartTutorial);
-            ui.Label("Enter   进入主菜单", 948, 643, 285, 40, 17, Soft, Right);
+            var pad = MenuPad ?? Gamepad.current;
+            ui.Label((pad == null ? "Enter" : "Enter  /  " + LocalPads.Label(pad,"A")) + "   进入主菜单", 948, 643, 285, 40, 17, Soft, Right);
         }
         void Hero()
         {
@@ -82,7 +87,7 @@ namespace Cd.Duel
         void Home()
         {
             Hero(); ui.Header("主菜单", "MAIN MENU", "旅行者    /    1P");
-            ui.Button("B   排行榜", 1028, 99, 193, 48, OpenLadder, false, 20);
+            ui.Button(Nav("Y","B") + "   排行榜", 1028, 99, 193, 48, OpenLadder, false, 20);
             ui.Label("✦    M O D E   S E L E C T", 72, 100, 426, 48, 20, Gold, Left, true);
             for (int i = 0; i < Modes.Length; i++)
             {
@@ -94,9 +99,15 @@ namespace Cd.Duel
                 ui.Label(Modes[i], x + 77, y, 191, 57, 28, fg, Left, true);
                 ui.Label(English[i], x + 269, y + 2, 160, 55, 17, fg, Right, true);
             }
-            ui.Footer(message != "" ? message : Details[menuIndex], Back, "标题页");
-            ui.Button("F   切换立绘", 684, 671, 157, 39, Flip, false, 18);
-            ui.Button("Enter   进入", 863, 671, 173, 39, () => OpenMode(menuIndex), false, 18);
+            string detail = Details[menuIndex];
+            if (MenuPad != null)
+            {
+                if (menuIndex == 6) detail = "13 课角色示范与跟练，按下右摇杆直达终结技。";
+                if (menuIndex == 0) detail = $"创建好友房，或用 {Nav("X","")} 输入房间码加入。";
+            }
+            PadFooter(message != "" ? message : detail, Back, "标题页");
+            ui.Button(Nav("X","F") + "   切换立绘", 684, 671, 157, 39, Flip, false, 18);
+            ui.Button(Nav("A","Enter") + "   进入", 863, 671, 173, 39, () => OpenMode(menuIndex), false, 18);
         }
         void OpenMode(int i)
         {
@@ -123,17 +134,20 @@ namespace Cd.Duel
             ui.Label("房主  1P", 356, 144, 162, 46, 19, Cyan, Right);
             ui.Label("联机区域", 94, 205, 174, 45, 21, Soft, Left);
             ui.Label(RegionLabel, 283, 205, 235, 45, 21, Gold, Right, true);
-            ui.Button("创建房间", 94, 268, 424, 59, () => Connect(false, true), true, 26);
+            ui.Button("创建房间", 94, 268, 424, 59, () => Connect(false, true), !focusCode, 26);
             ui.Fill(95, 352, 422, 1, Alpha(Gold, .65f));
             ui.Label("加入房间", 92, 367, 240, 56, 30, Ivory, Left, true);
             ui.Label("好友  2P", 356, 367, 162, 54, 19, Coral, Right);
             ui.Fill(94, 432, 307, 51, Hex("061122")); ui.Frame(94, 432, 307, 51, focusCode ? Gold : Soft);
             codeText = ui.Label(invite.Length == 0 ? "输入完整房间码" : invite, 106, 433, 286, 48, 20, invite.Length == 0 ? Soft : Ivory, Left);
-            ui.Hit("房间码", 94, 432, 307, 51, () => { focusCode = true; refresh = true; });
-            ui.Button("粘贴", 413, 432, 105, 51, PasteCode, false, 20);
-            ui.Button("加入房间", 94, 502, 424, 56, () => Connect(false, false), false, 25);
+            ui.Hit("房间码", 94, 432, 307, 51, () => { if (MenuPad != null) OpenRoomKeypad(); else focusCode = refresh = true; });
+            ui.Button(MenuPad == null ? "粘贴" : Nav("Y","") + " 粘贴", 413, 432, 105, 51, PasteCode, false, 20);
+            ui.Button(MenuPad == null || invite.Length == 13 ? "加入房间" : "输入房间码加入",
+                94, 502, 424, 56, JoinOrEditCode, focusCode, 25);
             ui.Label(message == "" ? "双方请使用同一版本，房间码以 CN- 开头。" : message, 80, 561, 454, 49, 17, message == "" ? Soft : Coral);
-            ui.Footer("Enter   创建房间     /     Ctrl + V   粘贴后按 Enter 加入    ·    房主退出将解散房间。", Back, "主菜单");
+            PadFooter(MenuPad == null ? "Enter   创建房间     /     Ctrl + V   粘贴后按 Enter 加入    ·    房主退出将解散房间。" :
+                $"↑ ↓   选择    /    {Nav("A","")}   确认    /    {Nav("X","")}   输入房间码    /    {Nav("Y","")}   粘贴", Back, "主菜单");
+            if (codePadOpen) RoomKeypad();
         }
         void PasteCode()
         {
@@ -144,6 +158,7 @@ namespace Cd.Duel
         void TypeCode(char c)
         {
             if (page != Page.Friends || !focusCode || (Keyboard.current?.ctrlKey.isPressed ?? false)) return;
+            if (codePadOpen) { TypeDigit(c); return; }
             if (invite.Length < 31 && ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-'))
             { invite += char.ToUpperInvariant(c); if (codeText) { codeText.text = invite; codeText.color = Ivory; } }
         }
@@ -160,29 +175,40 @@ namespace Cd.Duel
             ui.Fill(0, 662, 1280, 58, Panel);
             ui.Label(!track ? "" : (muted ? "已静音    " : "正在播放    ") + track.name,
                 37, 673, 960, 40, 18, Soft, Left);
-            ui.Label("Esc   返回", 1020, 673, 218, 40, 18, Gold, Right, true);
+            ui.Label(Nav("B","Esc") + "   返回", 1020, 673, 218, 40, 18, Gold, Right, true);
             PanelBox(302, 50, 676, 620);
             ui.Label("系统设置", 342, 72, 596, 62, 38, Ivory, Center, true);
-            VolumeRow("总音量", 151, AudioListener.volume, value =>
+            VolumeRow("总音量", 151, AudioListener.volume, value => SetVolume(0, value));
+            VolumeRow("背景音乐", 215, music.Volume, value => SetVolume(1, value));
+            VolumeRow("打击音效", 279, DuelEffects.Volume, value => SetVolume(2, value));
+            ui.Fill(365, 345, 539, 1, Alpha(Gold, .55f));
+            ui.Label("显示模式", 365, 365, 190, 48, 23, Soft, Left);
+            ui.Button(Screen.fullScreen ? "全屏" : "窗口", 611, 365, 293, 48, ToggleScreen);
+            ui.Label("联机区域", 365, 429, 228, 48, 23, Soft, Left);
+            ui.Label(RegionLabel, 611, 429, 293, 48, 22, Gold, Center, true);
+            if (optionIndex < 4) ui.Frame(348, optionIndex == 3 ? 360 : 146 + optionIndex * 64, 574, 58, Gold, 2);
+            ui.Button("手柄与震动", 365, 506, 258, 52, () => Show(Page.PadOptions), optionIndex == 4);
+            ui.Label("↑ ↓  选择     ← →  调整     " + Nav("A","Enter") + "  确认", 363, 632, 544, 31, 17, Soft);
+            ui.Button("查看按键与连招", 646, 506, 258, 52, () => { Show(Page.Keys); fromOptions = true; }, optionIndex == 5);
+            ui.Button("返回", 365, 577, 539, 52, Back, optionIndex == 6);
+        }
+        void ToggleScreen() { Screen.fullScreen = !Screen.fullScreen; StartCoroutine(RedrawNext()); }
+        void SetVolume(int channel, float value)
+        {
+            if (channel == 0)
             {
                 AudioListener.volume = value;
                 PlayerPrefs.SetFloat("Duel.Volume", value);
                 PlayerPrefs.Save();
-            });
-            VolumeRow("背景音乐", 215, music.Volume, music.SetVolume);
-            VolumeRow("打击音效", 279, DuelEffects.Volume, value =>
+            }
+            else if (channel == 1) music.SetVolume(value);
+            else
             {
                 DuelEffects.Volume = value;
                 preview.Stop();
                 if (sounds && sounds.punch && value > 0) preview.PlayOneShot(sounds.punch, .82f * value);
-            });
-            ui.Fill(365, 345, 539, 1, Alpha(Gold, .55f));
-            ui.Label("显示模式", 365, 365, 190, 48, 23, Soft, Left);
-            ui.Button(Screen.fullScreen ? "全屏" : "窗口", 611, 365, 293, 48, () => { Screen.fullScreen = !Screen.fullScreen; StartCoroutine(RedrawNext()); });
-            ui.Label("联机区域", 365, 429, 228, 48, 23, Soft, Left);
-            ui.Label(RegionLabel, 611, 429, 293, 48, 22, Gold, Center, true);
-            ui.Button("查看按键与连招", 365, 506, 539, 52, () => { Show(Page.Keys); fromOptions = true; });
-            ui.Button("返回", 365, 577, 539, 52, Back, true);
+            }
+            refresh = true;
         }
         bool fromOptions;
         System.Collections.IEnumerator RedrawNext() { yield return null; yield return null; refresh = true; }
@@ -201,33 +227,61 @@ namespace Cd.Duel
         }
         void Keys()
         {
-            ui.Fill(0, 0, 1280, 720, Alpha(Ink, .94f)); ui.Header("按键与连招", "COMMAND LIST", "联机双方使用 1P 按键");
-            string[] rows = { "左右移动", "跳跃 / 下蹲", "格挡 / 突破", "刺拳 / 正踢", "升龙 / 回旋踢", "脉冲", "爆气 / 大肥鱼终结技" };
-            string[] a = { "A  D", "W  S", "H  E", "J  K", "U  I", "空格", "L   O" }, b = { "←  →", "↑  ↓", "0   Enter", "1  2", "4  5", "3", "6   9" };
-            ui.Label("动作", 92, 142, 163, 48, 25, Gold, Left, true);
-            ui.Label("1P", 325, 142, 130, 48, 25, Cyan); ui.Label("本地 2P", 477, 142, 155, 48, 25, Coral);
-            for (int i = 0; i < rows.Length - (Online ? 1 : 0); i++)
+            ui.Fill(0, 0, 1280, 720, Alpha(Ink, .94f));
+            ui.Header("按键与连招", "COMMAND LIST", Online ? (HasBattle ? "联机双方各用自己的设备    /    对战继续计时" : "联机双方各用自己的键盘或手柄") : "满蓝终结技    /    0.8 秒内完成方向与按键");
+            string[] rows = { "左右移动", "跳跃 / 下蹲", "格挡 / 突破", "刺拳 / 正踢", "升龙 / 回旋踢", "脉冲", "爆气", "满蓝终结技" };
+            string[] a = { "A  D", "W  S", "H  E", "J  K", "U  I", "空格", "L", "指令 + O" }, b = { "←  →", "↑  ↓", "0   Enter", "1  2", "4  5", "3", "6", "指令 + 9" };
+            bool assigned = !Online && (HasBattle || optionsBack == Page.Select);
+            var firstPad = Online ? null : assigned ? LocalPads.Pad(0) : MenuPad ?? Gamepad.current;
+            var secondPad = Online ? MenuPad ?? Gamepad.current : assigned && !Cpu ? LocalPads.Pad(1) : null;
+            string[] PadRows(Gamepad p)
             {
-                int y = 202 + i * 60;
-                ui.Fill(88, y, 540, 1, Alpha(Soft, .32f)); ui.Label(rows[i], 92, y, 216, 58, 22, Ivory, Left);
-                ui.Label(a[i], 325, y, 130, 58, 22, Ivory); ui.Label(b[i], 477, y, 155, 58, 22, Ivory);
+                string Key(PadAction move) => PadLayout.Key(p, move);
+                return new[] { "←  →", "↑  ↓", Key(PadAction.Guard) + "  " + Key(PadAction.Breakthrough),
+                    Key(PadAction.Punch) + "  " + Key(PadAction.Kick), Key(PadAction.Heavy) + "  " + Key(PadAction.Roundhouse),
+                    Key(PadAction.Pulse), Key(PadAction.Breakthrough) + " + " + Key(PadAction.Finish), "指令 + " + Key(PadAction.Finish) };
             }
+            if (Online || secondPad != null) b = PadRows(secondPad);
+            else if (firstPad != null) b = a;
+            if (firstPad != null) a = PadRows(firstPad);
+            string firstTitle = firstPad == null ? "1P" : (assigned ? "1P " : "") + LocalPads.Name(firstPad);
+            string secondTitle = secondPad != null ? "2P " + LocalPads.Name(secondPad) : firstPad == null ? "本地 2P" :
+                assigned && !Cpu ? "2P 键盘" : "键盘";
+            if (Online) { firstTitle = "键盘"; secondTitle = secondPad == null ? "手柄" : LocalPads.Name(secondPad); }
+            ui.Label("动作", 92, 142, 163, 48, 25, Gold, Left, true);
+            ui.Label(firstTitle, 325, 142, 130, 48, 23, Cyan); ui.Label(secondTitle, 477, 142, 155, 48, 23, Coral);
+            var pad = secondPad != null && MenuPad == secondPad ? secondPad : firstPad;
+            if (assigned && !Cpu && MenuPad == null && (firstPad == null || secondPad == null)) pad = null;
+            string Button(PadAction move, string fallback) => pad != null ? PadLayout.Key(pad, move) : fallback;
+            string j = Button(PadAction.Punch, "J"), k = Button(PadAction.Kick, "K"), u = Button(PadAction.Heavy, "U"),
+                roundhouse = Button(PadAction.Roundhouse, "I"), guard = Button(PadAction.Guard, "H"), pulse = Button(PadAction.Pulse, "空格");
+            const int rowHeight = 42;
+            for (int i = 0; i < rows.Length; i++)
+            {
+                int y = 202 + i * rowHeight;
+                ui.Fill(88, y, 540, 1, Alpha(Soft, .32f)); ui.Label(rows[i], 92, y, 216, rowHeight-2, 22, Ivory, Left);
+                ui.Label(a[i], 325, y, 130, rowHeight-2, 22, Ivory); ui.Label(b[i], 477, y, 155, rowHeight-2, 22, Ivory);
+            }
+            ui.Label("面朝右    大肥鱼  ↓↘→    克劳德  ↓↙←    再按确认键",88,539,550,31,20,Gold,Left);
+            ui.Label("0.8 秒内搓一次，可省略斜方向。换边后反向。射程 2.8 米。",88,570,550,30,18,Soft,Left);
+            ui.Fill(88,608,1120,43,Panel);
+            ui.Label("终结技前摇 12 帧    /    格挡承受 20% 伤害    /    9 帧内接终结技触发对拼，双圈重合时按各自的刺拳键",90,609,1116,41,20,Ivory);
             PanelBox(690, 133, 519, 460);
-            ui.Label(Online ? "联机进阶招式" : "本地进阶招式", 721, 151, 456, 46, 27, Gold, Left, true);
+            ui.Label((Online ? "联机进阶招式" : "本地进阶招式") + (pad == null ? "" : "   ·   " + LocalPads.Name(pad)), 721, 151, 456, 46, 27, Gold, Left, true);
             string[] actions = { "前冲 / 后撤", "冲撞 / 踏步冲拳", "下砸 / 进身肘", "截腿 / 低位扫腿",
                 "空中拳 / 踢", "升龙追击", "精准格挡", "反击" };
-            string[] keys = { "双击前 / 后", Online ? "前 + J" : "前与 J 同按", "下 + J", "下 + K", "跳起后 J / K",
-                Online ? "U → W → J → K" : "U → J → K 或 W 追跳", "受击前瞬间按 H", "精准格挡后 J / K" };
+            string[] keys = { "双击前 / 后", $"前进 4 帧内按 {j}", $"下 + {j}", $"下 + {k}", $"跳起后 {j} / {k}",
+                $"{u} → {j} → {k} 或 ↑ 追跳", $"受击前瞬间按 {guard}", $"精准格挡后 {j} / {k}" };
             for (int i=0; i<actions.Length; i++)
             {
                 ui.Label(actions[i],721,202+i*36,216,36,20,Ivory,Left);
                 ui.Label(keys[i],932,202+i*36,246,36,20,Cyan,Right,true);
             }
             ui.Fill(721,501,456,1,Alpha(Soft,.4f));
-            ui.Label(Online ? "地面连招    J → J → K → I      /      J → K → U → 空格" :
-                "四连拳 J × 4    /    J → J → K → I    /    J → K → U → 空格",710,505,479,38,18,Gold);
-            ui.Label(Online ? "脉冲 50 能量    满能量长按突破键 3 秒" : "脉冲 20 蓝    爆气 50 蓝    满蓝长按突破键 3 秒",708,543,482,35,18,Soft);
-            ui.Footer(Online ? "双方都用 1P 按键    /    前指朝对手的方向    /    联机查看招式时对战继续" : "向前走稳后按 J 出普通拳    /    后退不格挡，按 H 防御    /    2P 用左表对应按键", Back);
+            ui.Label($"四连拳 {j} × 4    /    {j} → {j} → {k} → {roundhouse}    /    {j} → {k} → {u} → {pulse}",710,505,479,38,18,Gold);
+            ui.Label("脉冲 20 蓝    爆气 50 蓝    满蓝长按突破键 3 秒",708,543,482,35,18,Soft);
+            PadFooter(Online ? $"开局 500 血、0 蓝    /    命中回蓝    /    走稳后按 {j} 出普通拳    /    按 {guard} 防御" :
+                $"向前走稳后按 {j} 出普通拳    /    后退不格挡，按 {guard} 防御    /    另一方用左表对应按键", Back);
         }
         void Story()
         {
@@ -238,13 +292,25 @@ namespace Cd.Duel
                 "大肥鱼看着对面的身影。她才刚抬起手，克劳德的拳影就已经出现在了水面的倒影里。",
                 "“别盯着倒影。听钟声。” 克劳德退后半步。钟摆又一次停在了空中。",
                 "第三声钟响之前，接住她的拳。按住 H 格挡，贴近后用 J、J、K、I 还击。"};
+            if (MenuPad != null)
+            {
+                string Key(PadAction move) => PadLayout.Key(MenuPad, move);
+                string punch = Key(PadAction.Punch);
+                lines[3] = $"第三声钟响之前，接住她的拳。按住 {Key(PadAction.Guard)} 格挡，贴近后用 {punch}、{punch}、{Key(PadAction.Kick)}、{Key(PadAction.Roundhouse)} 还击。";
+            }
             ui.Label("消失的一秒", 80, 317, 639, 55, 31, Gold, Left, true);
             ui.Label(lines[storyIndex], 80, 382, 650, 113, 23, Ivory, Left);
-            ui.Button("跳过", 80, 521, 180, 53, StoryFight);
+            ui.Button(MenuPad != null ? Nav("X","") + "  跳过" : "跳过", 80, 521, 180, 53, StoryFight);
             ui.Button(storyIndex == 3 ? "开始练习" : "下一句", 290, 521, 270, 53, NextLine, true);
-            ui.Footer("Enter   继续剧情", Back, "主菜单");
+            PadFooter(Nav("A","Enter") + "   继续剧情", Back, "主菜单");
         }
         void NextLine() { if (storyIndex == 3) StoryFight(); else { storyIndex++; refresh = true; } }
-        void StoryFight() { StartLocal(true); Picks[0] = 1; Picks[1] = 0; map = 1; StartLoad(); }
+        void StoryFight()
+        {
+            StartLocal(true);
+            Picks[0] = 1; Picks[1] = 0;
+            map = Array.IndexOf(Scenes, "SunsetShrine");
+            StartLoad();
+        }
     }
 }

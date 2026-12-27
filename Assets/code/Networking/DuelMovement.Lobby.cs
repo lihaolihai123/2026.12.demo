@@ -34,7 +34,7 @@ namespace ArenaDemo.Networking
             lobby = Runner.GetComponent<DuelRoom>();
             if (!lobby) return;
             lobby.Table = this;
-            if (HasStateAuthority) Room = new RoomFrame { P1 = 1, Revision = 1 };
+            if (HasStateAuthority) Room = new RoomFrame { P1 = 1, Map = Cd.Duel.DuelMenu.FirstMapId, Revision = 1 };
         }
 
         public void Send(RoomOp op, int value = 0, Vector2 position = default)
@@ -100,7 +100,7 @@ namespace ArenaDemo.Networking
                         if (host) r.P1 = value; else r.P2 = value;
                         r.Locked &= ~bit;
                         break;
-                    case RoomOp.Map when host && value >= 0 && value < Cd.Duel.DuelMenu.MapCount && r.Map != value:
+                    case RoomOp.Map when host && Cd.Duel.DuelMenu.SupportsMapId(value) && r.Map != value:
                         r.Map = value;
                         r.Locked = 0;
                         r.Revision++;

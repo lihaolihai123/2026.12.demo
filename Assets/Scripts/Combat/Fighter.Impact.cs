@@ -10,22 +10,48 @@ namespace Cd.Combat
         int flightEnd, descentStart;
         double descentHeight;
         bool chaseArc;
-        MoveId airOpener;
-        bool airKickQueued;
+        int blockTicks, blockDuration;
+        double blockDistance;
         const int ChaseDuration = 46;
 
+        // Block stun is independent of the 100-tick defense regeneration delay.
+        // For a first-frame jab this leaves the blocker four ticks ahead.
+        void BeginBlock(Strike incoming, int sign)
+        {
+            blockTicks = blockDuration = incoming.Id switch
+            {
+                MoveId.Normal or MoveId.ShinTap => 11,
+                MoveId.Kick or MoveId.Elbow or MoveId.AirPunch => 14,
+                MoveId.Heavy or MoveId.Hammer or MoveId.BodyRush or MoveId.Lunge => 16,
+                MoveId.Ultimate => 20,
+                _ => 18
+            };
+            blockDistance = sign * Math.Clamp(incoming.Push * .45, .06, .24);
+            parryWindow = 0;
+            ClearPending();
+        }
+
+        void AdvanceBlock(InputFrame input, MoveId move)
+        {
+            // A short decelerating push. Let ResolveBodies handle the arena wall.
+            X += blockDistance * 2 * blockTicks / (blockDuration * (blockDuration + 1));
+            if (!input.Guard && !input.ClearAttackBuffer && blockTicks <= 4)
+                bufferedAttacks.Push(GroundOpener(input, move), blockTicks + 1);
+            blockTicks--;
+        }
+
         // Contact, time on the floor and getting up are separate stages.
-        void SetReaction(MoveId incoming, int percent)
+        void SetReaction(MoveId incoming, int hitNumber)
         {
             wallBounced = false;
             reaction = incoming switch
             {
-                _ when percent == 55 && hitY > .05 => HitReaction.Slam,
-                _ when percent == 55 => HitReaction.Knockdown,
+                _ when hitNumber >= ComboChain.MaxHits || incoming == MoveId.Finisher =>
+                    hitY > .05 ? HitReaction.Slam : HitReaction.Knockdown,
                 MoveId.Heavy when hitY < .1 => HitReaction.Launch,
                 MoveId.AirKick when hitY > .05 => HitReaction.Slam,
                 MoveId.Sweep or MoveId.AirKick => HitReaction.Knockdown,
-                MoveId.Roundhouse or MoveId.Ultimate when percent < 100 =>
+                MoveId.Roundhouse or MoveId.Ultimate when hitNumber > 1 =>
                     hitY > .05 ? HitReaction.Slam : HitReaction.Knockdown,
                 _ when hitY > .05 => HitReaction.Air,
                 MoveId.ShinTap => HitReaction.Low,
@@ -46,7 +72,7 @@ namespace Cd.Combat
         internal bool ProtectedFromHits => state is KnockedDown or GettingUp ||
             state == HitStun && reaction is HitReaction.Slam or HitReaction.Knockdown;
 
-        bool AdvanceKnockdown()
+        bool AdvanceKnockdown(bool guard)
         {
             if (state == HitStun && frame > Math.Max(stun, holdUntil) &&
                 reaction is HitReaction.Knockdown or HitReaction.Slam or HitReaction.Launch or HitReaction.Air)
@@ -64,8 +90,12 @@ namespace Cd.Combat
             }
             if (state != GettingUp) return false;
             if (frame <= 18) return true;
-            Enter(Idle);
-            return true; // discard buttons sampled while the fighter was still getting up
+            // Defense becomes legal on the first vulnerable tick. Holding H through
+            // wakeup is a normal guard, never a free parry or a queued counter.
+            guardHeld = guard;
+            parryWindow = 0;
+            Enter(guard && defense > 0 ? Guard : Idle);
+            return true;
         }
 
         void AdvanceRecoil()

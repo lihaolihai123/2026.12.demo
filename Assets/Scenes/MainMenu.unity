@@ -247,7 +247,6 @@ MonoBehaviour:
   fishArt: {fileID: 2800000, guid: 885f25a539ede9b479424fa54c7474ba, type: 3}
   storyArt: {fileID: 2800000, guid: 0e4a94bf141195048b3d7d7829bbf1b5, type: 3}
   maps:
-  - {fileID: 2800000, guid: a19022376c9dca0458db7dee8c66456b, type: 3}
   - {fileID: 2800000, guid: c150afeeaab998849a552f756555d34d, type: 3}
   - {fileID: 2800000, guid: 784ebb81bf5513246b282618bcbdf55a, type: 3}
   - {fileID: 2800000, guid: efc9d964f95ede3488c3f045ebb2c663, type: 3}

@@ -21,8 +21,8 @@ namespace ArenaDemo.Networking
             settings.UseNameServer = true;
             settings.Server = "ns.photonengine.cn";
             settings.FixedRegion = Region;
-            // Technique inputs and the larger rollback frame require matching clients.
-            settings.AppVersion = "Duel-Rollback-4";
+            // Full combat checkpoints and the skill input history require matching builds.
+            settings.AppVersion = "Duel-Rollback-5";
             return settings;
         }
 
@@ -39,7 +39,7 @@ namespace ArenaDemo.Networking
         internal int RankedPick;
         internal bool OpponentConceded;
         internal bool RetrySearch { get; private set; }
-        internal const string RankVersion = "Duel-CN-Ranked-S1-v2";
+        internal const string RankVersion = "Duel-CN-Ranked-S1-v3";
 
         internal void FindMatch(RankCard card, int character)
         {

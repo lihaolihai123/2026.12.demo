@@ -4,7 +4,7 @@ namespace Cd.Combat
 {
     internal sealed partial class Fighter
     {
-        // Only the local rules use these controls. No extra state in online checkpoints.
+        // The checkpoint retains edge history so prediction can distinguish walking from a dash attack.
         const int ForwardChordTicks = 4;
         const int DashCancelTick = 8;
         const int JumpQueueTicks = 5;
@@ -44,6 +44,7 @@ namespace Cd.Combat
                 remaining < JumpQueueTicks && frame > ActiveEnd;
             if (input.JumpPressed && (lockedDash || ending))
             {
+                ClearPending();
                 queuedJump = lockedDash ? DashCancelTick - frame + 1 : remaining + 2;
                 queuedJumpDirection = d;
                 dashAttack = MoveId.None;

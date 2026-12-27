@@ -30,7 +30,9 @@ namespace Cd.Duel
                 int x = i == 0 ? 53 : 787;
                 Face(i, i * 640, 83, 640, 345, absent);
                 string role = i == 0 ? "1P  ·  玩家一" : Cpu ? "2P  ·  电脑陪练" : "2P  ·  玩家二";
-                if (Online) role = (i == 0 ? "1P  ·  房主" : "2P  ·  挑战者") + (i == Seat ? "    /    你" : "");
+                if (!Online && !(Cpu && i == 1)) role = (i+1) + "P  ·  " + LocalPads.Name(LocalPads.Pad(i));
+                if (Online) role = (i == 0 ? "1P  ·  房主" : "2P  ·  挑战者") +
+                    (i == Seat ? "    /    你 · " + LocalPads.Name(LocalPads.Pad(0)) : "");
                 if (ranked)
                 {
                     var card = i == seat ? directory.Record.self : opponent;
@@ -42,6 +44,15 @@ namespace Cd.Duel
                 bool yes = loadingScreen ? (!Online ? loadProgress >= 1 : (snapshot.Loaded & (1 << i)) != 0) : (locked & (1 << i)) != 0;
                 string caption = absent ? "未加入" : loadingScreen ? (yes ? "加载完成" : "加载中 …") : yes ? "已锁定" : "选择中 …";
                 ui.Label(caption, x, 458, 440, 40, 23, yes ? Cyan : tint, align);
+                if (!absent)
+                {
+                    bool fish = Picks[i] == 1;
+                    bool other = Online ? i != Seat : i == 1 && Cpu;
+                    string input = other ? "满蓝" : DuelHud.CommandArrows(fish, i == 0 ? 1 : -1) +
+                        " " + LocalPads.Key(Online ? 0 : i, PadAction.Finish);
+                    ui.Label($"{input}  ·  {DuelHud.FinisherName(fish)}",
+                        i == 0 ? x + 145 : x, 458, 295, 40, 21, Gold, i == 0 ? Right : Left);
+                }
             }
             ui.Fill(639, 84, 2, 265, Gold);
             ui.Vs(640, 258, loadingScreen ? 180 : 134);
@@ -52,7 +63,8 @@ namespace Cd.Duel
         void Selection()
         {
             Versus(false);
-            string info = Online ? (room.Plaza ? "空岛对战台" : room.Code + "    复制房间码") : "本地对战    /    三局两胜";
+            string info = Online ? (room.Plaza ? "空岛对战台" : room.Code +
+                (MenuPad == null ? "    复制房间码" : "    " + Nav("X","") + " 复制房间码")) : "本地对战    /    三局两胜";
             ui.Header("角色选择", "CHARACTER SELECT", info);
             if (Online && !room.Plaza) ui.Hit("复制房间码", 740, 4, 505, 69, CopyCode);
             if (!Online || room.Host) ui.Hit("选择场地", 528, 361, 224, 150, () => Show(Page.Stage));
@@ -78,15 +90,28 @@ namespace Cd.Duel
                 }
                 ui.Hit(Names[hero], x, 514, 99, 99, () => Pick(hero));
             }
-            if (!Online) ui.Button("F  切换席位", 655, 536, 173, 57, () => { seat = 1 - seat; refresh = true; }, false, 20);
+            bool separate = !Online && !Cpu && !LocalPads.KeyboardTwo(1);
+            if (!Online) ui.Button((separate ? "" : Nav("X", "F") + "  ") + "切换席位", 655, 536, 173, 57, () => { seat = 1 - seat; refresh = true; }, false, 20);
             else if (locked == 3 && room.Host) ui.Button("取消锁定", 655, 536, 174, 57, () => Ready(false), false, 20);
             else ui.Label(Waiting ? "等待好友加入" : locked == 3 ? "等待房主开战" : "双方锁定后开战", 630, 522, 250, 79, 20, Soft);
             bool mine = (locked & (1 << seat)) != 0;
             string action = locked == 3 && (!Online || room.Host) ? "开始对战" : mine ? "取消锁定" : "锁定角色";
             ui.Button(action, 889, 532, 337, 68, Accept, !mine || locked == 3 && (!Online || room.Host), 26);
-            string tip = Online ? (Waiting ? "点击右上角复制房间码，发给好友。" : "左右键换人，Enter 确认。换图后双方需重新锁定。") :
-                "← →   换人     F   切换席位     Enter   确认     M   选图     H   招式";
-            ui.Footer(message == "" ? tip : message, Back, Online ? room.Plaza ? "回广场" : "离开房间" : "主菜单");
+            string tip = "← →   换人     F   切换席位     Enter   确认     M   选图     H   招式";
+            if (separate) tip = "各自操作    ← →   换人    Enter   锁定    Backspace   解锁    M   选图    H   招式";
+            if (Online)
+            {
+                string stageKey = MenuPad == null ? "M" : Nav("LB","") + " / " + Nav("RB","");
+                tip = $"← →   换人    {Nav("A","Enter")}   确认    " + (room.Host ? stageKey + "   选图" : "房主选图") +
+                    $"    {Nav("View","H")}   招式    ·    换图后双方需重新锁定";
+            }
+            else if (MenuPad != null)
+                tip = (Cpu ? Nav("X","F") + "   切换席位" : Nav("B","Esc") + "   解锁") + "    ← →   换人    " + Nav("A","Enter") + "   确认    " +
+                    Nav("LB","M") + " / " + Nav("RB","M") + "   选图    " + Nav("View","H") + "   招式";
+            if (Online && MenuPad != null && mine)
+                PadFooter(message == "" ? tip : message, () => Ready(false), "解锁");
+            else
+                PadFooter(message == "" ? tip : message, Back, Online ? room.Plaza ? "回广场" : "离开房间" : Cpu ? "主菜单" : "控制器");
         }
         void CopyCode()
         {
@@ -135,16 +160,17 @@ namespace Cd.Duel
                 ui.Frame(x, 624-height, width, height, i == map ? Gold : Soft, i == map ? 5 : 1);
                 ui.Hit(MapNames[i], x, 624-height, width, height, () => ChooseMap(n));
             }
-            ui.Footer("点击场地切换    ·    更换地图会解除两名角色的锁定。", Back, "回到选角");
+            PadFooter(MenuPad == null ? "点击场地切换    ·    更换地图会解除两名角色的锁定。" :
+                $"← → 或 {Nav("LB","")} / {Nav("RB","")}   切换地图    {Nav("A","")}   确认    ·    换图后双方需重新锁定。", Back, "回到选角");
         }
         void ChooseMap(int value, bool close = true)
         {
             if (value != map)
             {
-                if (Online) { if (room.Host) Table.Send(RoomOp.Map, value); }
+                if (Online) { if (room.Host) Table.Send(RoomOp.Map, FirstMapId + value); }
                 else { map = value; locked = 0; }
             }
-            Show(close || Online ? Page.Select : Page.Stage);
+            Show(close ? Page.Select : Page.Stage);
         }
         void Standby()
         {
@@ -161,13 +187,16 @@ namespace Cd.Duel
             ui.Fill(0, 0, 1280, 720, Alpha(Ink, .7f)); PanelBox(423, 70, 434, 575);
             ui.Label(Online ? "联机菜单" : "对战暂停", 441, 99, 398, 59, 34, Ivory, Center, true);
             ui.Label(Online ? "比赛继续计时，操作已暂停" : "P A U S E D", 432, 154, 416, 43, 18, Online ? Coral : Gold);
+            if (Online)
+                ui.Label(MenuPad == null ? "键盘可用，连接手柄后按方向键切换" : LocalPads.Name(MenuPad) + "    ·    断开后可用键盘",
+                    432, 502, 416, 43, 18, Soft);
             var labels = PauseLabels;
             for (int i = 0; i < labels.Length; i++)
             {
                 int n = i;
                 ui.Button(labels[i], 469, 217 + i * 64, 342, 53, () => PauseAction(n), i == pauseIndex);
             }
-            ui.Footer("↑ ↓   切换    /    Enter   确认", Resume, "继续");
+            PadFooter("↑ ↓   切换    /    " + Nav("A","Enter") + "   确认", Resume, "继续");
         }
         void PauseAction(int n)
         {
@@ -209,17 +238,18 @@ namespace Cd.Duel
             }
             if (ranked)
             {
-                ui.Button("继续匹配", 261, 564, 246, 60, Rematch, true);
-                ui.Button("排行榜", 517, 564, 246, 60, () => { boardPage = 0; Leave(Page.Ladder); });
-                ui.Button("返回排位", 773, 564, 246, 60, ReturnToSelect);
-                ui.Footer("三局两胜    /    积分已结算    ·    " + directory.Status, null);
+                ui.Button("继续匹配", 261, 564, 246, 60, () => PickResult(0), resultIndex == 0);
+                ui.Button("排行榜", 517, 564, 246, 60, () => PickResult(1), resultIndex == 1);
+                ui.Button("返回排位", 773, 564, 246, 60, () => PickResult(2), resultIndex == 2);
+                ui.Footer($"← →   选择    {Nav("A","Enter")}   确认    {Nav("B","Esc")}   返回排位    /    积分已结算    ·    " + directory.Status, null);
                 return;
             }
-            if (!Online || room.Host) ui.Button("再战一场", 261, 564, 246, 60, Rematch, true);
+            if (FirstResult == 0) ui.Button("再战一场", 261, 564, 246, 60, () => PickResult(0), resultIndex == 0);
             else ui.Label("等待房主再战", 261, 564, 246, 60, 23, Soft);
-            ui.Button(Online ? "返回房间" : "重选角色", 517, 564, 246, 60, ReturnToSelect);
-            ui.Button("主菜单", 773, 564, 246, 60, () => { if (Online) ExitPrompt(); else Leave(Page.Home); });
-            ui.Footer("本场数据   /   命中数不计格挡，伤害包含格挡削血。", null);
+            string back = Online ? "返回房间" : "重选角色";
+            ui.Button(back, 517, 564, 246, 60, () => PickResult(1), resultIndex == 1);
+            ui.Button("主菜单", 773, 564, 246, 60, () => PickResult(2), resultIndex == 2);
+            ui.Footer($"← →   选择    {Nav("A","Enter")}   确认    {Nav("B","Esc")}   {back}    /    命中数不计格挡，伤害包含格挡削血。", null);
         }
     }
 }

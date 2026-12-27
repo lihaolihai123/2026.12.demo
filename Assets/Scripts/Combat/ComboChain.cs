@@ -5,7 +5,7 @@ namespace Cd.Combat
     {
         internal const int BufferFrames = 8;
         const int CancelFrames = 12;
-        const int MaxHits = 4;
+        internal const int MaxHits = 4;
         MoveId previous, last, buffered;
         int bufferedAt, confirmedAt;
         public int Hits { get; private set; }
@@ -44,9 +44,9 @@ namespace Cd.Combat
             DamageUnits += damageUnits;
         }
 
-        public void JumpCancel()
+        public void CloseWindow()
         {
-            // Retain the confirmed hit count and damage scaling across takeoff.
+            // Retain confirmed hits and scaling across takeoff or landing.
             confirmedAt = bufferedAt = 0;
             buffered = MoveId.None;
         }

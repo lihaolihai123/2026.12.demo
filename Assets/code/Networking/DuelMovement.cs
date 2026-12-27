@@ -20,13 +20,12 @@ namespace ArenaDemo.Networking
                 DamageUnits / 100.0, Move, ComboHits, ComboDamageUnits);
         }
 
-        // The engine-independent combat assembly has no Fusion dependency. Transfer the
-        // 91-word checkpoint, two four-word queues and hit stop as 100 lossless words.
+        // The combat assembly has no Fusion dependency. Keep raw values bit-exact,
+        // including the motion history and timers needed for a guest rewind.
         public struct ReplayWords : INetworkStruct
         {
-            public _64 Head;
-            public _32 Tail;
-            public _4 Techniques;
+            public _64 First, Second;
+            public _8 Tail;
         }
 
         [StructLayout(LayoutKind.Explicit)]
@@ -39,7 +38,7 @@ namespace ArenaDemo.Networking
         public struct CombatFrame : INetworkStruct
         {
             public int Hits1, Hits2, Damage1, Damage2, Best1, Best2;
-            public int GuestAck, MissingInputs;
+            public int GuestAck, MissingInputs, SourceTick;
             public ReplayWords Packet;
             public RollbackFrame Simulation
             {
@@ -76,13 +75,13 @@ namespace ArenaDemo.Networking
         struct InputHistory
         {
             NetworkButtons previous;
-            DuelInputReceiver receiver;
+            internal DuelInputReceiver Receiver;
             public bool Rematch { get; private set; }
             public int Sequence { get; private set; }
             public int MissingInputs { get; private set; }
-            public DuelReceiverState State => receiver.Capture();
+            public DuelReceiverState State => Receiver.Capture();
 
-            internal InputFrame Read(NetworkRunner runner, PlayerRef player, int round, bool frozen)
+            internal InputFrame Read(NetworkRunner runner, PlayerRef player, int round, bool frozen, bool clash)
             {
                 Rematch = false;
                 InputFrame sample = default;
@@ -91,18 +90,20 @@ namespace ArenaDemo.Networking
                 if (valid)
                 {
                     Sequence = packet.InputSequence;
-                    sample = new InputFrame
-                    {
-                        Left = packet.Move.x < -.5f, Right = packet.Move.x > .5f,
-                        Crouch = packet.IsHeld(FightButton.Crouch),
-                        Guard = packet.IsHeld(FightButton.Guard),
-                        BreakthroughHeld = packet.IsHeld(FightButton.Breakthrough)
-                    };
+                    sample = packet.DuelHeld();
                     Rematch = packet.WasPressed(FightButton.Rematch, previous);
                     previous = packet.Buttons;
                 }
                 else if (Sequence > 0) MissingInputs++;
-                return receiver.Read(valid, packet.AttackHistory, sample, frozen);
+                var keys = Receiver.Read(valid, packet.AttackHistory, sample, frozen);
+                // Consume the sequence, but never judge a delayed combat jab as
+                // the guest's one chance at a clash (or the reverse).
+                if (valid && packet.IsHeld(FightButton.Clash) != clash)
+                {
+                    Receiver.ClearPending();
+                    return default;
+                }
+                return keys;
             }
         }
 
@@ -138,7 +139,7 @@ namespace ArenaDemo.Networking
                 damage2 += hit.DamageUnits;
                 if (e.Kind == CombatEventKind.Hit) { hits2++; best2 = Mathf.Max(best2,e.ComboHits); }
             }
-            hitStop = Mathf.Max(hitStop, Strike.Get(e.Move).HitStopTicks(e.Kind));
+            hitStop = Mathf.Max(hitStop, DuelRollback.ContactStop(e, match.FinisherTick));
         }
 
         void Begin(PlayerRef guest, bool newMatch)
@@ -147,8 +148,15 @@ namespace ArenaDemo.Networking
             endTicks = hitStop = 0;
             hostInput = guestInput = default;
             firstHit = secondHit = default;
-            if (newMatch) { hits1=hits2=damage1=damage2=best1=best2=0; match.StartOnlineMatch(lobby && Room.P1 == 1, lobby && Room.P2 == 1); }
+            if (newMatch)
+            {
+                hits1=hits2=damage1=damage2=best1=best2=0;
+                match.StartOnlineMatch(lobby && Room.P1 == 1, lobby && Room.P2 == 1);
+            }
             else match.StartRound();
+            // Only the authority reads the authored stage size. The receiver uses
+            // the two bounds in this round's checkpoint, never its display aspect.
+            if (session) session.ConfigureArena(match);
             Publish(guest);
         }
 
@@ -156,7 +164,7 @@ namespace ArenaDemo.Networking
         {
             Current = new CombatFrame
             {
-                GuestAck = guestInput.Sequence, MissingInputs = guestInput.MissingInputs,
+                GuestAck = guestInput.Sequence, MissingInputs = guestInput.MissingInputs, SourceTick = Runner.Tick.Raw,
                 Simulation = new RollbackFrame { Match = match.CaptureOnline(), HitStop = hitStop,
                     Host = hostInput.State, Guest = guestInput.State },
                 Hits1=hits1, Hits2=hits2, Damage1=damage1, Damage2=damage2, Best1=best1, Best2=best2,
@@ -175,8 +183,9 @@ namespace ArenaDemo.Networking
             if (guest != Current.Guest) { Begin(guest, true); return; }
             if (guest == PlayerRef.None) return;
 
-            var a = hostInput.Read(Runner, Runner.LocalPlayer, roundKey, hitStop > 0);
-            var b = guestInput.Read(Runner, guest, roundKey, hitStop > 0);
+            bool clash = match.ClashTick > 0;
+            var a = hostInput.Read(Runner, Runner.LocalPlayer, roundKey, hitStop > 0, clash);
+            var b = guestInput.Read(Runner, guest, roundKey, hitStop > 0, clash);
             if (match.Snapshot.IsRoundOver)
             {
                 endTicks = Mathf.Min(endTicks + 1, Intermission);
@@ -192,13 +201,7 @@ namespace ArenaDemo.Networking
                     return;
                 }
             }
-            else if (hitStop > 0)
-            {
-                hitStop--;
-                match.TickHitStop();
-            }
-            else match.Tick(a, b);
-            if (match.Snapshot.IsRoundOver) hitStop = 0;
+            else DuelRollback.Advance(match, a, b, ref hostInput.Receiver, ref guestInput.Receiver, ref hitStop);
             Publish(guest);
         }
 

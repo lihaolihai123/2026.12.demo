@@ -71,6 +71,25 @@ namespace Cd.Combat.Tests
         }
 
         [Test]
+        public void ScrollingStageKeepsTheGuestAndDelayedHostInsideTheSameView()
+        {
+            var game = Online();
+            game.SetOnlineArena(10, 5.38);
+            var host = game.CaptureOnline();
+            host.Player.X = 3.1;
+            host.Rival.X = 8.4;
+            var playback = new RemotePlayback();
+            playback.Push(1, host, 0);
+            var current = host;
+            current.Player.X = 3.5;
+            current.Rival.X = 8.8;
+            var view = playback.Apply(current.View(), Step, out _);
+            Assert.AreEqual(current.Rival.X, view.Rival.X);
+            Assert.AreEqual(5.38, view.Rival.X - view.Player.X, 1e-8);
+            Assert.Greater(view.Player.X, MatchRules.OnlineDuel.ArenaHalfWidth);
+        }
+
+        [Test]
         public void DuplicateLateAndMissingPacketsCannotRewindOrExtrapolate()
         {
             var playback = new RemotePlayback();

@@ -2,7 +2,7 @@
 
 ## 在 Unity 中查看
 
-打开 [CloudePreview.unity](../Assets/CloudeMotion/CloudePreview.unity)，选择根对象 **Cloude07 • Motion Preview**，点击 Play。完整排练为 36 秒，包含 28 种动作。场景单独使用秋谷索道站布景，不依赖战斗脚本。主菜单、构建列表、六张正式对战地图和已有的 Cloude06 预制体保持原样。
+打开 [CloudePreview.unity](../Assets/CloudeMotion/CloudePreview.unity)，选择根对象 **Cloude07 • Motion Preview**，点击 Play。完整排练为 36 秒，包含 28 种动作。场景单独使用秋谷索道站布景，不依赖战斗脚本。主菜单、构建列表、正式对战地图和已有的 Cloude06 预制体保持原样。
 
 在 Inspector 中关闭「整套预览」即可单独选动作。使用「初始面朝左侧」检查换边，拖动「观察角度」检查侧面和背面。拖动进度可以暂停，再按「上一帧」「下一帧」以 1/60 秒为单位检查。单独预览转身时，角色会往返各转一次。单独播放受击倒地或起身时会循环到自身起点，完整衔接请看整套排练。
 

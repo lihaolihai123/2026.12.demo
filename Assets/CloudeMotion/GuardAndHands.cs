@@ -34,6 +34,24 @@ namespace Cloude.Motion
             Follow(ref p,.42f*pass-.34f*exit,-.52f*cover,.4f*exit);
         }
 
+        // Local third punch. Drop the lead hand under the previous cross,
+        // drive it upward and keep the rear hand beside the cheek.
+        public static void RisingJab(ref Pose p,float t)
+        {
+            var jab=Info(Jab);
+            float beat=jab.accent/jab.duration;
+            float load=Pulse(t,0,beat*.49f,beat);
+            float scoop=Pulse(t,beat*.08f,beat*.57f,beat);
+            float drive=Hold(t,beat*.45f,beat,beat+.05f,.78f);
+            p.far=p.far.To(new HandGoal(.288f,-.091f,.125f,9,1,.34f,.6f,.05f),scoop);
+            p.far=p.far.To(new HandGoal(.653f,.236f,.026f,34,1,.21f,.9f,.081f,.054f,-.09f),drive);
+            p.near.reach-=.038f*drive; p.near.up+=.018f*drive;
+            p.dip+=.077f*load-.019f*drive;
+            p.pelvis+=7*drive-11*load; p.open+=9*drive-17*load;
+            p.lean+=8*load-6*drive; p.tilt-=9*drive;
+            p.nod-=6*drive; p.back.pitch+=7*drive; p.ribbons-=12*drive;
+        }
+
         static void Strike(ref Pose p,MotionId id,float t)
         {
             float beat=Info(id).accent/Info(id).duration;

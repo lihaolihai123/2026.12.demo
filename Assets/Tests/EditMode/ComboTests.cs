@@ -202,7 +202,7 @@ namespace Cd.Combat.Tests
         [TestCase(false, true)]
         [TestCase(true, false)]
         [TestCase(true, true)]
-        public void RepeatedFourHitRoutesRespectModeHealthAndBreakthrough(bool online, bool powered)
+        public void LocalAndOnlineSurviveSevenFourHitRoutesEvenWithBreakthrough(bool online, bool powered)
         {
             game.StartMatch(online ? MatchRules.OnlineDuel : MatchRules.LocalDuel);
             void Approach()
@@ -214,7 +214,7 @@ namespace Cd.Combat.Tests
             if (powered)
             {
                 // Earn the upgrade in round one so round two starts at full HP and normal meter.
-                for (int i = 0; i < (online ? 4 : 20); ++i)
+                for (int i = 0; i < 20; ++i)
                 {
                     Approach();
                     String("J");
@@ -226,25 +226,16 @@ namespace Cd.Combat.Tests
                 Assert.AreEqual(1, State.Player.Level);
             }
 
-            int maxHp = online ? 300 : 500;
+            const int maxHp = 500;
             Assert.AreEqual(maxHp, State.Rival.Hp);
-            double damage = online ? (powered ? 100.44 : 83.70) : (powered ? 56.4 : 47);
-            for (int set = 1; set <= (online ? 3 : 7); ++set)
+            double damage = powered ? 56.4 : 47;
+            for (int set = 1; set <= 7; ++set)
             {
                 Approach();
                 String("JKUP");
-                if (set == 3 && powered && online)
-                {
-                    Assert.AreEqual(29.04, hits[3].Amount, .001);
-                    Assert.AreEqual(0, State.Rival.Hp);
-                    Assert.AreEqual(MatchPhase.MatchEnded, State.Phase);
-                }
-                else
-                {
-                    Assert.AreEqual(maxHp - set * damage, State.Rival.Hp, .001);
-                    Assert.AreEqual(MatchPhase.Playing, State.Phase);
-                    Wait(50);
-                }
+                Assert.AreEqual(maxHp - set * damage, State.Rival.Hp, .001);
+                Assert.AreEqual(MatchPhase.Playing, State.Phase);
+                Wait(50);
             }
         }
 

@@ -23,6 +23,11 @@ namespace ArenaDemo.Networking
         float lostGroups;
         DuelPoseFilter filter;
         readonly RemotePlayback opponent = new RemotePlayback();
+        enum InputPhase { Fight, Clash, Cinematic }
+        InputPhase inputPhase;
+        Gamepad sampledPad;
+        DuelPadInput padInput;
+        bool blocked;
         void Awake() => runner = GetComponent<NetworkRunner>();
         MovementProbe probe;
         CombatProbe combat;
@@ -39,6 +44,10 @@ namespace ArenaDemo.Networking
             received = false;
             roundKey = rematchFrames = 0;
             nextPing = 0;
+            inputPhase = InputPhase.Fight;
+            sampledPad = null;
+            padInput = default;
+            blocked = false;
             filter = default;
             opponent.Reset();
             duel = view;
@@ -46,11 +55,21 @@ namespace ArenaDemo.Networking
         }
 
         int rematchFrames;
+        internal void ConfigureArena(MatchController match)
+        {
+            if (duel) duel.ConfigureNetworkArena(match);
+        }
+
         internal void RequestRematch()=>rematchFrames=6;
-        internal void ClearMenuInput(){ if(bridge)bridge.ClearInput(); }
+        internal void ClearMenuInput()
+        {
+            padInput = default;
+            if (bridge) bridge.ClearInput();
+        }
 
         public static void Connect(CloudeDuel view)
         {
+            LocalPads.Assign(null, null, true);
             var go = new GameObject("Duel NetworkRunner");
             go.AddComponent<NetworkRunner>();
             var session = go.AddComponent<DuelMovementSession>();
@@ -84,36 +103,80 @@ namespace ArenaDemo.Networking
             playing = false;
             received = false;
             opponent.Reset();
-            if (bridge) bridge.ClearInput();
+            ClearMenuInput();
             if (duel) duel.SetNetworkStatus("连接已断开");
             Debug.LogWarning($"[Duel] disconnected {reason}");
         }
 
         void OnApplicationFocus(bool focused)
         {
-            if (!focused && bridge) bridge.ClearInput();
+            if (!focused) ClearMenuInput();
+        }
+
+        // Each computer controls one fighter. P2 on a remote machine has the
+        // same bindings as P1; the host assigns the input to its actual seat.
+        Gamepad SelectDevice(Keyboard keyboard)
+        {
+            var current = LocalPads.Pad(0);
+            var next = LocalPads.Available(current) ? current : null;
+            if (keyboard != null && keyboard.anyKey.wasPressedThisFrame) next = null;
+            else if (!DuelPadInput.Active(next))
+            {
+                foreach (var pad in Gamepad.all)
+                    if (DuelPadInput.Active(pad)) { next = pad; break; }
+            }
+            if (next != current)
+            {
+                LocalPads.Last = next;
+                LocalPads.Assign(next, null, true);
+            }
+            if (sampledPad != next)
+            {
+                // Keep the match running on a disconnect, but drop stale held
+                // directions and any pending attacks from the previous device.
+                ClearMenuInput();
+                sampledPad = next;
+            }
+            return next;
         }
 
         void Update()
         {
-            if (!playing || !duel) return;
-            if (duel.MenuBlocksInput)
+            if (!playing || !duel || !bridge) return;
+            bool probing = combat != null || probe != null;
+            bool suspend = duel.MenuBlocksInput || (!probing && !Application.isFocused);
+            if (suspend && !blocked) ClearMenuInput();
+            blocked = suspend;
+            bool request = isHost && rematchFrames > 0;
+            bool clash = inputPhase == InputPhase.Clash;
+            if (rematchFrames > 0) rematchFrames--;
+            if (blocked)
             {
-                bridge.SampleDuel(default, isHost && rematchFrames > 0);
-                if(rematchFrames>0)rematchFrames--;
+                bridge.SampleDuel(default, request, clash);
                 return;
             }
+
             probe?.QueueKeys(isHost, frame);
             combat?.QueueKeys(isHost);
             var k = combat?.Device ?? probe?.Device ?? Keyboard.current;
-            if ((combat == null && probe == null && !Application.isFocused) || k == null)
-            {
-                bridge.ClearInput();
-                return;
-            }
+            var device = probing ? null : SelectDevice(k);
             InputFrame keys = default;
-            DuelControls.SampleFirst(k, ref keys);
-            bridge.SampleDuel(keys, isHost && (k.rKey.wasPressedThisFrame || k.rKey.isPressed));
+            if (device != null) keys = padInput.Sample(device);
+            else if (k != null)
+            {
+                InputFrame unused = default;
+                DuelControls.Sample(k, ref keys, ref unused);
+            }
+            if (clash)
+                keys = new InputFrame { NormalPressed = keys.NormalPressed &&
+                    latest.Simulation.Match.ClashTick <= MatchController.ClashInputEnd };
+            else if (inputPhase == InputPhase.Cinematic) keys = default;
+            // In menu matches, including ranked, only the result screen can
+            // request another game. South is also a combat button.
+            if (!DuelMenu.Instance && isHost && latest.Phase == MatchPhase.MatchEnded)
+                request |= k != null && (k.rKey.wasPressedThisFrame || k.rKey.isPressed) ||
+                    device != null && device.buttonSouth.wasPressedThisFrame;
+            bridge.SampleDuel(keys, request, clash);
         }
 
         void OnDestroy()
@@ -134,7 +197,11 @@ namespace ArenaDemo.Networking
             {
                 roundKey = state.RoundKey;
                 bridge.BeginDuelRound(roundKey);
+                inputPhase = InputPhase.Fight;
+                sampledPad = LocalPads.Pad(0);
+                padInput = default;
                 filter = default;
+                opponent.Reset();
                 draws = highPing = snapshotsMissed = 0;
                 lostGroups = 0;
                 lowPing = int.MaxValue;
@@ -147,10 +214,22 @@ namespace ArenaDemo.Networking
                 Debug.Log($"[Duel] playing={playing} local={(isHost ? "P1" : "P2")}");
             }
             latest = state;
+            var checkpoint = state.Simulation.Match;
+            var phase = checkpoint.FinisherTick > 0 ? InputPhase.Cinematic :
+                checkpoint.ClashTick > 0 ? InputPhase.Clash : InputPhase.Fight;
+            if (inputPhase != phase)
+            {
+                inputPhase = phase;
+                // Keep the sampled stick position so holding up through a
+                // cinematic cannot create a fresh jump on the first live tick.
+                bridge.ClearInput();
+                filter = default;
+                opponent.Reset();
+            }
             if (!isHost)
             {
-                if (playing && state.Phase == MatchPhase.Playing)
-                    opponent.Push(roundKey, state.Simulation.Match, Math.Max(state.FirstHit.Frame, state.SecondHit.Frame));
+                if (playing && inputPhase == InputPhase.Fight && state.Phase == MatchPhase.Playing)
+                    opponent.Push(roundKey, checkpoint, Math.Max(state.FirstHit.Frame, state.SecondHit.Frame));
                 else opponent.Reset();
             }
             received = true;
@@ -178,11 +257,11 @@ namespace ArenaDemo.Networking
             }
             MatchSnapshot? pose = null;
             float? hostTick = null, hostActionFrame = null;
-            if (!isHost && playing)
+            if (!isHost && playing && inputPhase == InputPhase.Fight)
             {
-                bool blocked = duel.MenuBlocksInput || !Application.isFocused;
-                var predicted = bridge.Predict(latest.Simulation, latest.GuestAck, blocked);
-                if (!blocked && latest.Phase == MatchPhase.Playing && !predicted.IsRoundOver)
+                bool noPrediction = duel.MenuBlocksInput || !Application.isFocused;
+                var predicted = bridge.Predict(latest.Simulation, latest.GuestAck, noPrediction);
+                if (!noPrediction && latest.Phase == MatchPhase.Playing && !predicted.IsRoundOver)
                     pose = filter.Apply(predicted, Time.unscaledDeltaTime);
                 else filter = default;
                 if (latest.Phase == MatchPhase.Playing)
@@ -195,7 +274,8 @@ namespace ArenaDemo.Networking
                     TrackConnection();
                 }
             }
-            duel.ShowNetworkFrame(latest, isHost, playing, pose, ping, hostTick, hostActionFrame);
+            int leadTicks = isHost ? 0 : Mathf.Clamp(runner.Tick.Raw - latest.SourceTick, 0, 36);
+            duel.ShowNetworkFrame(latest, isHost, playing, pose, ping, hostTick, hostActionFrame, leadTicks);
         }
 
         void TrackConnection()

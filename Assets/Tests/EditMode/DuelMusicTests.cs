@@ -9,7 +9,7 @@ namespace Cd.Combat.Tests
     public class DuelMusicTests
     {
         [TestCase("MainMenu", "樱庭刃决富士巅")]
-        [TestCase("CloudeDuel", "霓虹竞技场的冷脉冲")]
+        [TestCase("AutumnGorge", "樱庭刃决富士巅")]
         [TestCase("SunsetShrine", "樱庭刃决富士巅")]
         [TestCase("CyberSakura", "霓虹竞技场的冷脉冲")]
         [TestCase("RomanColosseum", "罗马竞技场")]

@@ -1,0 +1,27 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7c387dcc5e394344b826cb4d466b5fc5, type: 3}
+  m_Name: CloudeBook
+  m_EditorClassIdentifier: BookProjectionLab::BookProjectionLab.CloudeBookAssets
+  character: {fileID: 4800000, guid: 0d2afe8d1eec72f46a69c3e661076cbb, type: 3}
+  geometry: {fileID: 4800000, guid: 073ad4db93c24cf449e6ef13be937541, type: 3}
+  book: {fileID: 4800000, guid: ba62897527332f14c9a2ae66f62219a6, type: 3}
+  ink: {fileID: 4800000, guid: ffd6d00e6ecff984282616bed54d0a44, type: 3}
+  costume: {fileID: 4800000, guid: c19ea72dcafe79244a58c010a7b313e5, type: 3}
+  textures:
+  - {fileID: 2800000, guid: 19f12b66c0acae542be81641b22d98d5, type: 3}
+  - {fileID: 2800000, guid: 9197a4778aa3f784480c32cacec5d7c7, type: 3}
+  - {fileID: 2800000, guid: 35dc6161a3e1add4b822ce698f481ad0, type: 3}
+  - {fileID: 2800000, guid: 0c6fd13e24020d94d9c6b9f13fc21193, type: 3}
+  - {fileID: 2800000, guid: 89cda1d574bd089458b4a22cbe98a53a, type: 3}
+  - {fileID: 2800000, guid: fc850313ffe9a1e4480bc029eb3b3c51, type: 3}
+  effect: {fileID: 8300000, guid: 0a062f55b5b4a004fab0d8f097a01a80, type: 3}

@@ -60,13 +60,15 @@ namespace Cd.Combat.Tests
         }
 
         [Test]
-        public void OnlineStillRejectsThirdJab()
+        public void OnlineThirdJabUsesExtendedChainAndHitReaction()
         {
             Start(online: true);
             match.Tick(J); Wait(3); match.Tick(J); Wait(4); match.Tick(J); Wait(6);
-            Assert.AreEqual(2, A.ComboHits);
-            Assert.AreEqual(HitReaction.None, B.Reaction);
-            Assert.AreEqual(1, Strike.Get(MoveId.Normal).HitStopTicks(false));
+            Assert.AreEqual(3, A.ComboHits);
+            Assert.AreEqual(2, A.AttackIndex);
+            Assert.AreEqual(HitReaction.High, B.Reaction);
+            Assert.AreEqual(match.Snapshot, match.CaptureOnline().View());
+            Assert.AreEqual(2, Strike.Get(MoveId.Normal).HitStopTicks(false));
         }
 
         [Test]
@@ -216,6 +218,93 @@ namespace Cd.Combat.Tests
             Assert.AreEqual(GettingUp, B.State);
             Wait(14);
             Assert.AreEqual(Idle, B.State);
+        }
+
+        [Test]
+        public void OfflineEdgesRetainOrderAcrossAStop()
+        {
+            var input = new LocalDuelInput();
+            input.SampleOffline(U, false);
+            input.SampleOffline(W, false);
+            input.SampleOffline(J, false);
+            input.SampleOffline(K, false);
+            Assert.AreEqual(U, input.TakeOffline());
+            Assert.AreEqual(W, input.TakeOffline());
+            Assert.AreEqual(J, input.TakeOffline());
+            Assert.AreEqual(K, input.TakeOffline());
+            input.SampleOffline(H, false);
+            input.SampleOffline(J, false);
+            Assert.AreEqual(H, input.TakeOffline());
+            Assert.AreEqual(J, input.TakeOffline());
+            input.SampleOffline(K, false, true);
+            Assert.AreEqual(default(InputFrame), input.TakeOffline());
+        }
+
+        [TestCase(true, 2)]
+        [TestCase(false, 4)]
+        public void EarliestBufferedPunchAndRepeatedJStillAllowAirKick(bool fish, int press)
+        {
+            Start(fish);
+            match.Tick(U);
+            Wait(press - 2);
+            match.Tick(J);
+            match.Tick(J);
+            match.Tick(K);
+            Wait(21 - press - 2);
+            Assert.AreEqual(MoveId.AirKick, A.Move);
+            Assert.AreEqual(3, A.ComboHits);
+            Assert.AreEqual(HitReaction.Slam, B.Reaction);
+            Assert.AreEqual(461.6, B.Hp, .001);
+        }
+
+        [Test]
+        public void LastFrameAirPunchMustRecoverBeforeGroundAttack()
+        {
+            Start();
+            match.Tick(W);
+            Wait(45);
+            match.Tick(J);
+            Wait(5);
+            Assert.AreEqual(0, A.Y, .001);
+            Assert.AreEqual(488, B.Hp);
+            Assert.AreEqual(0, A.CancelFrames);
+            match.Tick(J);
+            Assert.AreEqual(MoveId.AirPunch, A.Move);
+            Wait(20);
+            Assert.AreEqual(488, B.Hp);
+            Assert.AreEqual(Idle, A.State);
+        }
+
+        [Test]
+        public void HeldGuardBlocksTheFirstVulnerableWakeupTickWithoutParrying()
+        {
+            match.StartMatch(new MatchRules(2.4, 3.25, 3.25, .76, 2.55, initialHp:500, localSkills:true));
+            match.Tick(new InputFrame { Crouch = true, KickPressed = true });
+            Wait(46);
+            Assert.AreEqual(GettingUp, B.State);
+            double hp = B.Hp;
+            match.Tick(J, H);
+            for (int i = 0; i < 4; i++) match.Tick(default, H);
+            Assert.AreEqual(Guard, B.State);
+            Assert.AreEqual(hp - .30, B.Hp, .001);
+            Assert.AreEqual(75, B.Defense);
+        }
+
+        [Test]
+        public void BlockingJabPushesAndAcceptsALateCounterOnlyAfterBlockStun()
+        {
+            Start();
+            match.Tick(J, H);
+            for (int i = 0; i < 4; i++) match.Tick(default, H);
+            double x = B.X;
+            match.Tick(default, J);
+            Wait(9);
+            Assert.AreEqual(Guard, B.State);
+            Assert.Greater(B.X, x);
+            match.Tick(default, K);
+            Assert.AreEqual(Guard, B.State);
+            match.Tick(default);
+            Assert.AreEqual(MoveId.Kick, B.Move);
         }
 
         [Test]

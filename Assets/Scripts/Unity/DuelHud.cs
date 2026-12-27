@@ -69,6 +69,8 @@ namespace Cd.Duel
         public Side left, right;
         [SerializeField] Sprite bigFishPortrait;
 
+        internal static string FinisherName(bool bigFish) => bigFish ? "无量白饭" : "恕不续写";
+
         internal void SetFighter(bool isFirst, bool bigFish)
         {
             var side = isFirst ? left : right;
@@ -109,20 +111,25 @@ namespace Cd.Duel
 
         void OnDestroy()
         {
+            if (timingRing) Destroy(timingRing);
             if (display) Destroy(display);
             if (chinese) Destroy(chinese);
         }
 
-        public void Begin(bool cpu, MatchSnapshot state, bool local = false, DuelLessons lessons = null)
+        int onlineSide = -1;
+
+        public void Begin(bool cpu, MatchSnapshot state, bool local = false, DuelLessons lessons = null,
+            int onlineSeat = -1)
         {
-            if (local) SetupLocal(lessons);
+            onlineSide = onlineSeat;
+            if (local) SetupLocal(lessons, cpu);
             canvasRect = (RectTransform)transform;
             lastSecond = -1;
             introTime = 0;
             left.Clear();
             right.Clear();
             right.tag.text = cpu ? "CPU" : "P2";
-            mode.text = $"{(cpu ? "电脑陪练" : "本地双人")}   {state.PlayerWins} - {state.RivalWins}";
+            mode.text = $"{(onlineSide >= 0 ? "联机" : cpu ? "电脑陪练" : "本地双人")}   {state.PlayerWins} - {state.RivalWins}";
             roundTitle.text = $"ROUND {state.RoundNumber}";
             instructions.SetActive(false);
             victory.SetActive(false);
@@ -154,7 +161,8 @@ namespace Cd.Duel
                 MoveId.Sweep => "低位扫腿", MoveId.ShinTap => "截腿",
                 MoveId.AirPunch => attacker.fish ? "俯冲拳" : "空中压掌",
                 MoveId.AirKick => attacker.fish ? "空中双蹬" : "空中侧踹",
-                MoveId.Roundhouse => "回旋踢", MoveId.Ultimate => "脉冲", MoveId.Finisher => "无量白饭", _ => "交锋"
+                MoveId.Roundhouse => "回旋踢", MoveId.Ultimate => "脉冲",
+                MoveId.Finisher => FinisherName(attacker.fish), _ => "交锋"
             };
             attacker.outcome.text = e.Kind == CombatEventKind.Hit ? "命中" :
                 e.Kind == CombatEventKind.Parried ? "被弹开" : e.Kind == CombatEventKind.Blocked ? "被格挡" : "破防";
@@ -181,8 +189,10 @@ namespace Cd.Duel
         {
             if (side.meter != null)
             {
-                var feet = Project(camera,new Vector3((float)f.X,(float)f.Y,0));
-                side.meter.Aura(canvasRect,feet,canvasRect.rect.height*.8f/camera.orthographicSize,f.BurstTicks);
+                var root = new Vector3((float)f.X,(float)f.Y,0);
+                var feet = Project(camera, root);
+                float height = Project(camera, root + Vector3.up * 1.60f).y - feet.y;
+                side.meter.Aura(canvasRect, feet, height, f.BurstTicks);
             }
             bool charging = f.State == FighterStateType.Breakthrough;
             if (side.breakthrough.gameObject.activeSelf != charging) side.breakthrough.gameObject.SetActive(charging);
@@ -196,8 +206,11 @@ namespace Cd.Duel
             if (beam)
             {
                 var p = (RectTransform)side.pulse.transform;
-                p.anchoredPosition = Project(camera, new Vector3((float)f.X + f.Facing*.48f, 1.16f, 0));
-                float length = 1.56f * canvasRect.rect.height / (2*camera.orthographicSize);
+                var start = new Vector3((float)f.X + f.Facing*.48f, 1.16f, 0);
+                p.anchoredPosition = Project(camera, start);
+                float length = side.meter != null
+                    ? Mathf.Abs(Project(camera, start + Vector3.right * (1.56f * f.Facing)).x - p.anchoredPosition.x)
+                    : 1.56f * canvasRect.rect.height / (2*camera.orthographicSize);
                 p.localScale = new Vector3(f.Facing * Mathf.InverseLerp(12,18,f.ActionFrame) * length/500, 1, 1);
             }
             float life = side.meter == null || side.kind != CombatEventKind.Hit ? .34f :
@@ -219,7 +232,8 @@ namespace Cd.Duel
             }
         }
 
-        public void Show(Camera camera, MatchSnapshot state, float dt, float finish, FighterSnapshot displayedPlayer)
+        public void Show(Camera camera, MatchSnapshot state, float dt, float finish,
+            FighterSnapshot displayedPlayer, FighterSnapshot displayedRival)
         {
             // Fit the lower panels below the foot rings, including on wide screens.
             float floor = camera.WorldToViewportPoint(Vector3.down * .09f).y * canvasRect.rect.height;
@@ -242,10 +256,12 @@ namespace Cd.Duel
                 intro.alpha = Mathf.Clamp01(Mathf.Min(introTime * 9, (1 - introTime) * 4));
                 intro.transform.localScale = Vector3.one * (1 + .28f * Mathf.Pow(1 - introTime, 14));
             }
+            if (left.meter != null && controlRevision != LocalPads.Revision)
+                RefreshLocalLabels(right.tag.text == "CPU");
             left.Show(state.Player, dt);
             right.Show(state.Rival, dt);
             Effects(camera, left, displayedPlayer);
-            Effects(camera, right, state.Rival);
+            Effects(camera, right, displayedRival);
             if (guide != null) ShowLesson(state);
             int sec = Mathf.CeilToInt((float)state.RemainingSeconds);
             if (sec != lastSecond)
@@ -265,7 +281,9 @@ namespace Cd.Duel
                 winner.color = tied ? Color.white : side.accent;
                 replay.text = final ? "R    再战一场" : DuelMenu.Instance
                     ? "3 秒后继续       N    下一局" : "N    下一局       R    整场重开";
-                mode.text = $"{(right.tag.text == "CPU" ? "电脑陪练" : "本地双人")}   {score}";
+                if (left.meter != null && ActivePad != null)
+                    replay.text = PadReplay(final);
+                if (onlineSide < 0) mode.text = $"{(right.tag.text == "CPU" ? "电脑陪练" : "本地双人")}   {score}";
                 victory.SetActive(true);
             }
         }

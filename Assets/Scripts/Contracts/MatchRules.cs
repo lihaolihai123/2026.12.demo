@@ -8,14 +8,14 @@ namespace Cd.Combat
         public const int FramesPerSecond = 60;
         public const double StepSeconds = 1.0 / FramesPerSecond;
         public static MatchRules Default { get; } = new MatchRules();
-        public static MatchRules LocalDuel { get; } = new MatchRules(-1.18, 1.18, 3.25, .76, 2.55,
+        public static MatchRules LocalDuel { get; } = LocalArena(3.25);
+        public static MatchRules LocalArena(double halfWidth) => new MatchRules(-1.18, 1.18, halfWidth, .76, 2.55,
             initialHp: 500, initialToken: 0, localAttackTiming: true, localSkills: true);
-        public static MatchRules OnlineDuel { get; } = new MatchRules(-1.18, 1.18, 2.5, .76, 2.55,
-            localAttackTiming: true);
+        public static MatchRules OnlineDuel { get; } = LocalArena(2.5);
         public bool LocalAttackTiming { get; }
-        // Local meter, burst and finisher remain separate from the shared movement and attacks.
+        // The local and networked duel share the same skill, movement and meter rules.
         public bool LocalSkills { get; }
-        public bool Techniques => LocalSkills || this == OnlineDuel;
+        public bool Techniques => LocalSkills;
         public int PulseCost => LocalSkills ? 20 : 50;
         public const int BurstCost = 50, MaxEnergy = 100;
         public const int BurstDuration = 8 * FramesPerSecond, BurstCooldown = 15 * FramesPerSecond;

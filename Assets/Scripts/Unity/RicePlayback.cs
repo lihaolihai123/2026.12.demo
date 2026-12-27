@@ -18,6 +18,7 @@ namespace Cd.Duel
         Transform victim;
         FighterMotion reaction;
         int lastTick;
+        bool paused, showing, wasEnabled, hudWasEnabled;
 
         public RicePlayback(Camera camera, DuelHud display, RiceFinisher source)
         {
@@ -26,11 +27,21 @@ namespace Cd.Duel
             prefab = source;
         }
 
+        public void SetPaused(bool paused)
+        {
+            this.paused = paused;
+            if (shot) shot.soundLevel = paused ? 0 : DuelEffects.Volume;
+        }
+
         public void Sample(int tick, GameObject target, bool targetFish)
         {
             if (tick == 0) { Close(); return; }
             if (!shot)
             {
+                if (!prefab) throw new System.InvalidOperationException("缺少无量白饭演出预制体。");
+                wasEnabled = arena.enabled;
+                hudWasEnabled = hud && hud.enabled;
+                showing = true;
                 foreach (var light in Object.FindObjectsByType<Light>(FindObjectsSortMode.None))
                     if (light.isActiveAndEnabled && light.gameObject.scene == arena.gameObject.scene)
                     {
@@ -50,11 +61,11 @@ namespace Cd.Duel
                 arena.enabled = false;
                 if (hud) hud.enabled = false;
             }
+            // The mixer needs every rendered frame, even when the battle tick repeats.
+            shot.SampleBattle(tick / (float)MatchRules.FramesPerSecond, paused ? 0 : DuelEffects.Volume);
             if (lastTick == tick) return;
             lastTick = tick;
-            shot.Seek(tick / 60f);
-            // The first two sets have no opponent. Only the impact court uses TargetAnchor.
-            bool visible = shot.Frame >= 289 && shot.Frame < 333;
+            bool visible = shot.TargetVisible;
             victim.gameObject.SetActive(visible);
             if (!visible) return;
             var guard = new FighterSnapshot(0,0,-1,FighterStateType.Guard,1,100,0,actionFrame:12);
@@ -67,17 +78,21 @@ namespace Cd.Duel
 
         public void Close()
         {
-            if (!shot) return;
-            shot.gameObject.SetActive(false);
-            Object.Destroy(shot.gameObject);
+            if (!showing) return;
+            showing = false;
+            if (shot)
+            {
+                shot.gameObject.SetActive(false);
+                Object.Destroy(shot.gameObject);
+            }
             shot = null;
             reaction = null;
             victim = null;
             lastTick = 0;
             foreach (var light in arenaLights) if (light) light.enabled = true;
             arenaLights.Clear();
-            if (arena) arena.enabled = true;
-            if (hud) hud.enabled = true;
+            if (arena) arena.enabled = wasEnabled;
+            if (hud) hud.enabled = hudWasEnabled;
         }
     }
 }

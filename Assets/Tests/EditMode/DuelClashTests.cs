@@ -131,6 +131,9 @@ namespace Cd.Combat.Tests
         public void OnlinePulseKeepsCostAndReplaysEveryClashFrame()
         {
             game.StartOnlineMatch(true, false);
+            var opening = game.CaptureOnline();
+            opening.Player.Token = opening.Rival.Token = MatchRules.OnlineDuel.PulseCost;
+            game.RestoreOnline(opening);
             game.Tick(Pulse, Pulse);
             Wait(9);
             Assert.IsTrue(DuelClash.IsActive(game.Snapshot));
@@ -145,7 +148,7 @@ namespace Cd.Combat.Tests
                 Assert.AreEqual(game.CaptureOnline(), copy.CaptureOnline());
             }
             Assert.AreEqual(0, contacts);
-            Assert.AreEqual(600, game.Snapshot.Player.Hp + game.Snapshot.Rival.Hp);
+            Assert.AreEqual(1000, game.Snapshot.Player.Hp + game.Snapshot.Rival.Hp);
             Assert.AreEqual(0, game.Snapshot.Player.Token + game.Snapshot.Rival.Token);
         }
 

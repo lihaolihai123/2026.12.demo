@@ -14,7 +14,7 @@ namespace Cd.Combat
 
         readonly Sample[] history = new Sample[16];
         int head, count, round, lastContact, side;
-        double cursor, gap, jitter, age;
+        double cursor, gap, jitter, age, wall, maxSeparation;
         bool fresh;
         ref Sample At(int i) => ref history[(head + i) % history.Length];
 
@@ -29,6 +29,8 @@ namespace Cd.Combat
             cursor = age = 0;
             gap = 3;
             jitter = .6;
+            wall = MatchRules.OnlineDuel.ArenaHalfWidth;
+            maxSeparation = 2 * wall;
             fresh = false;
         }
 
@@ -44,6 +46,8 @@ namespace Cd.Combat
                 if (state.Phase != MatchPhase.Playing) return;
             }
 
+            if (state.ArenaHalfWidth > 0) wall = state.ArenaHalfWidth;
+            if (state.MaxSeparation > 0) maxSeparation = state.MaxSeparation;
             if (count > 0)
             {
                 int delta = state.Frame - At(count - 1).Tick;
@@ -115,11 +119,14 @@ namespace Cd.Combat
             {
                 var rules = MatchRules.OnlineDuel;
                 if (side == 0) side = predicted.Player.X < local.X ? -1 : 1;
-                if (Math.Abs(local.X + side * rules.MinSeparation) > rules.ArenaHalfWidth + 1e-6)
+                if (Math.Abs(local.X + side * rules.MinSeparation) > wall + 1e-6)
                     side = -side;
                 if ((x - local.X) * side < rules.MinSeparation)
-                    x = Math.Clamp(local.X + side * rules.MinSeparation, -rules.ArenaHalfWidth, rules.ArenaHalfWidth);
+                    x = Math.Clamp(local.X + side * rules.MinSeparation, -wall, wall);
             }
+            // Interpolation and prediction sample different ticks. Enforce the
+            // same camera-safe spacing as the host, even on a scrolling stage.
+            x = local.X + Math.Clamp(x - local.X, -maxSeparation, maxSeparation);
             var remote = f.WithPosition(x, y);
             return new MatchSnapshot(predicted.Phase, predicted.Frame, predicted.RoundNumber,
                 predicted.RemainingFrames, remote, local, predicted.PlayerWins, predicted.RivalWins);
@@ -135,10 +142,13 @@ namespace Cd.Combat
                 a.Direction == -b.Direction && b.Frame <= to.Tick - from.Tick)
             {
                 int turn = to.Tick - b.Frame;
-                double speed = a.Direction * MatchRules.OnlineDuel.MoveSpeed * MatchRules.StepSeconds;
-                double peak = a.X + speed * (turn - from.Tick);
-                if (Math.Abs(peak - speed * b.Frame - b.X) < 1e-6)
-                    return peak - speed * Math.Abs(tick - turn);
+                double Stride(in FighterCheckpoint pose) => pose.Direction * MatchRules.OnlineDuel.MoveSpeed *
+                    MatchRules.StepSeconds * (pose.Direction == pose.Facing ? 1.2 : 1) *
+                    (pose.BurstTicks > 0 ? 1.2 : 1);
+                double incoming = Stride(a), outgoing = Stride(b);
+                double peak = a.X + incoming * (turn - from.Tick);
+                if (Math.Abs(peak + outgoing * b.Frame - b.X) < 1e-6)
+                    return peak + (tick - turn) * (tick < turn ? incoming : outgoing);
             }
             return a.X + (b.X - a.X) * t;
         }

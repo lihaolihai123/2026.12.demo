@@ -37,6 +37,7 @@ namespace Cd.Duel
         void JoinQueue()
         {
             if (leaving || room || HasBattle || loading) return;
+            LocalPads.Assign(MenuPad, null, true);
             ranked = true;
             wasConnected = Cpu = conceding = false;
             nextTicket = pairedAt = 0;
@@ -100,9 +101,9 @@ namespace Cd.Duel
                 }
                 return;
             }
-            if (!room.Opponent.Valid) return;
+            if (!room.Opponent.Valid || !ReadRoomMap(r.Map)) return;
             opponent = room.Opponent;
-            Picks[0] = r.P1; Picks[1] = r.P2; map = r.Map; locked = r.Locked;
+            Picks[0] = r.P1; Picks[1] = r.P2; locked = r.Locked;
             if (r.Phase == RoomPhase.Loading) StartLoad();
             else if (!loading && HasBattle && !active) EnterBattle();
         }
@@ -203,9 +204,9 @@ namespace Cd.Duel
                 ui.Label($"0{i+1}     "+RankLadder.Titles[i],803,y,225,39,21,tier==i?Cyan:Ivory,Left,true);
                 ui.Label(RankLadder.Floors[i].ToString(),1050,y,140,39,21,tier==i?Cyan:Ivory,Right);
             }
-            ui.Button("排行榜",770,504,455,47,OpenLadder,false,22);
-            ui.Button("开始匹配",770,563,455,61,JoinQueue,true,27);
-            ui.Footer(message!="" ? message : "胜 +25    负 −15    ·    最低 0 分，按积分升降段    /    开战后退出计负",Back,"主菜单");
+            ui.Button(Nav("X","B") + "    排行榜",770,504,455,47,OpenLadder,false,22);
+            ui.Button(Nav("A","Enter") + "    开始匹配",770,563,455,61,JoinQueue,true,27);
+            PadFooter(message!="" ? message : "胜 +25    负 −15    ·    最低 0 分，按积分升降段    /    开战后退出计负",Back,"主菜单");
         }
 
         void Matchmaking()
@@ -219,7 +220,7 @@ namespace Cd.Duel
             status=ui.Label("00 : 00",87,312,455,84,50,Cyan,Center,true);
             ui.Label("匹配成功后自动进入对战",82,394,464,44,20,Soft);
             ui.Button("取消匹配",144,462,340,59,Back);
-            ui.Footer("仅匹配同版本玩家    /    等待期间可取消，不扣分。",Back,"取消");
+            PadFooter("仅匹配同版本玩家    /    等待期间可取消，不扣分。",Back,"取消");
         }
 
         void Leaderboard()
@@ -254,12 +255,13 @@ namespace Cd.Duel
                     $"{c.wins} / {c.losses}",(100f*c.wins/c.Games).ToString("0.#")+"%",n==mine?Cyan:n<3?Gold:Ivory);
             }
             if (list.Count==0) ui.Label("尚无排位战绩",166,338,949,91,28,Soft);
-            ui.Button("刷新",64,590,193,49,()=>directory.Connect(),false,21);
+            ui.Button(Nav("X","R") + "    刷新",64,590,193,49,()=>directory.Connect(),false,21);
             if (boardPage>0) ui.Button("上一页",374,590,172,49,()=>ShiftBoard(-1),false,20);
             ui.Label($"{boardPage+1} / {LastBoardPage+1}",555,590,163,49,20,Gold);
             if (boardPage<LastBoardPage) ui.Button("下一页",726,590,172,49,()=>ShiftBoard(1),false,20);
-            ui.Button("排位对战",1003,590,212,49,Back,true,21);
-            ui.Footer("玩家间同步的赛季记录    ·    离线时显示缓存    /    同分先比较胜场，再比较负场。",Back,"排位");
+            ui.Button(Nav("A","Enter") + "   排位对战",1003,590,212,49,Back,true,21);
+            PadFooter((MenuPad == null ? "← →" : $"← → 或 {Nav("LB","")} / {Nav("RB","")}") +
+                "   翻页    /    离线时显示缓存    /    同分先比较胜场，再比较负场。",Back,"排位");
         }
     }
 }

@@ -48,7 +48,6 @@ namespace Cd.Combat.Tests
             }
         }
 
-        [TestCase("CloudeDuel")]
         [TestCase("SunsetShrine")]
         [TestCase("CyberSakura")]
         [TestCase("RomanColosseum")]

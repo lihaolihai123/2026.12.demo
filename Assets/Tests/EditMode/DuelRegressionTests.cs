@@ -71,6 +71,28 @@ namespace Cd.Combat.Tests
         }
 
         [Test]
+        public void WideLocalStageLetsThePairTravelWithoutDraggingTheIdleFighter()
+        {
+            match.StartLocalMatch(true, false, stageHalfWidth: 10);
+            match.SetMaxSeparation(5.38);
+            Step(150, Left);
+            Assert.AreEqual(1.18, State.Rival.X, 1e-8);
+            Assert.AreEqual(1.18 - 5.38, State.Player.X, 1e-8);
+
+            Step(300, Left, Left);
+            Assert.AreEqual(-10, State.Player.X, 1e-8);
+            Assert.AreEqual(-9.24, State.Rival.X, 1e-8);
+            Step(550, Right, Right);
+            Assert.AreEqual(10, State.Rival.X, 1e-8);
+            Assert.AreEqual(9.24, State.Player.X, 1e-8);
+            Assert.AreEqual(500, State.Player.Hp);
+
+            match.StartLocalMatch(true, false);
+            Step(150, Left);
+            Assert.AreEqual(-3.25, State.Player.X, 1e-8);
+        }
+
+        [Test]
         public void VisibleWallsStopOnlyTheMovingFighter()
         {
             match.StartMatch(Arena);

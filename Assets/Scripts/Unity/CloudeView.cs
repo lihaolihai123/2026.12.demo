@@ -16,7 +16,7 @@ namespace Cd.Duel
                 SceneManager.MoveGameObjectToScene(root.gameObject, scene);
 
             var model = Object.Instantiate(prefab, root);
-            motion = new FighterMotion(model.transform, fish);
+            motion = new FighterMotion(model.transform, fish, pairedUpdate: true);
         }
 
         public void Dispose()
@@ -24,6 +24,8 @@ namespace Cd.Duel
             root.gameObject.SetActive(false);
             Object.Destroy(root.gameObject);
         }
+
+        public void ResolvePair(CloudeView rival) => motion.ResolvePair(rival.motion);
 
         public void ResetMotion() => motion.Reset();
 

@@ -36,7 +36,7 @@ namespace Cd.Duel
         LocalDuelInput first,second;
         double accumulator;
         const float EdgeMargin = .70f;
-        float stop,finish,shake;
+        float stop,finish,shake,shockAge,shockLength,shockDirection;
         bool help;
         internal bool MenuBlocksInput { get; set; }
         internal float Finish => finish;
@@ -153,7 +153,9 @@ namespace Cd.Duel
             bool p1=e.Target==FighterId.Player;
             var target=p1?State.Player:State.Rival;
             var source=p1?State.Rival:State.Player;
-            float h=(float)Strike.Get(e.Move).Height;
+            float h = (float)Strike.Get(e.Move).Height;
+            // Keep the spark on the upper body when striking a falling opponent.
+            h = Mathf.Clamp(h, (float)target.Y + .46f, (float)target.Y + 1.46f);
             if (hud) hud.Impact(new Vector3((float)target.X-.16f*source.Facing,h,0),e);
             if (!networkMovement)
             {
@@ -163,7 +165,13 @@ namespace Cd.Duel
                 if (e.Move != MoveId.Finisher)
                     stop=Mathf.Max(stop,Strike.Get(e.Move).HitStopTicks(guarded)/(float)MatchRules.FramesPerSecond);
             }
-            shake=Mathf.Max(shake,guarded?.013f:e.ComboHits>=4?.072f:e.ComboHits==3?.055f:.043f);
+            bool heavy = e.Kind == CombatEventKind.GuardBroken ||
+                         e.Move is MoveId.Heavy or MoveId.Roundhouse or MoveId.Ultimate or MoveId.Finisher;
+            shockAge = 0;
+            shockDirection = source.Facing;
+            shockLength = guarded ? .075f : heavy ? .143f : .097f;
+            shake = guarded ? .009f : (heavy ? .042f : e.Move == MoveId.Kick ? .029f : .021f)
+                                      + Mathf.Clamp(e.ComboHits-1,0,3) * .0035f;
             effects.Contact(e);
         }
 
@@ -358,10 +366,14 @@ namespace Cd.Duel
 
         void ApplyCameraShake(float dt)
         {
-            // The street is attached to the camera. Panning would make an idle fighter slide.
-            shake = Mathf.MoveTowards(shake, 0f, dt * .4f);
+            // Each contact starts at a known phase, including slow motion and replays.
+            // One short kick in the strike direction, then a smaller rebound.
             var position = transform.position;
-            position.x = shake * Mathf.Sin(Time.time * 140f);
+            float phase = shake > 0 ? Mathf.Clamp01(shockAge / shockLength) : 1;
+            float decay = (1 - phase) * (1 - phase);
+            position.x = -shockDirection * shake * Mathf.Cos(phase * 2 * Mathf.PI) * decay;
+            shockAge += dt;
+            if (phase >= 1) shake = 0;
             transform.position = position;
         }
 
@@ -375,6 +387,7 @@ namespace Cd.Duel
             one.Apply(a, hostTick ?? visual.Frame, visual.IsRoundOver, finish,
                 visual.RoundWinner == FighterId.Player, hostActionFrame);
             two.Apply(b, visual.Frame, visual.IsRoundOver, finish, visual.RoundWinner == FighterId.Rival);
+            one.ResolvePair(two);
             ApplyCameraShake(dt);
             if (lens.orthographic)
             {

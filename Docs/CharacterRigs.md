@@ -2,9 +2,9 @@
 
 ## 当前战斗模型
 
-六张对战地图使用 [BigFish07](../Assets/EFStudio/BigFish07.prefab) 和 [Cloude07](../Assets/EFStudio/Cloude07.prefab)。两套预制体保留原始蒙皮、骨架、表情形态键和材质。编辑器里的预制体以 A 姿展示。开战后由 [FighterMotion](../Assets/Scripts/FighterMotion/FighterMotion.cs) 负责采样动作，每个角色实例各自持有骨架和过渡姿势。无需再挂 Animator 或衣物摆动组件。EFHeadFrame 读取头部朝向以更新面部光照。
+当前对战地图使用 [BigFish07](../Assets/EFStudio/BigFish07.prefab) 和 [Cloude07](../Assets/EFStudio/Cloude07.prefab)。两套预制体保留原始蒙皮、骨架、表情形态键和材质。编辑器里的预制体以 A 姿展示。开战后由 [FighterMotion](../Assets/Scripts/FighterMotion/FighterMotion.cs) 负责采样动作，每个角色实例各自持有骨架和过渡姿势。无需再挂 Animator 或衣物摆动组件。EFHeadFrame 读取头部朝向以更新面部光照。
 
-[CloudeView](../Assets/Scripts/Unity/CloudeView.cs) 生成角色时按各自的脚底偏移对齐地面，随后从战斗快照读取移动、跳跃和击退位置。两套动作分别来自[大肥鱼](BigFishMotion.md)和[克劳德 V7](CloudeMotion.md)。动画只更新显示，不会修改判定和伤害。
+[CloudeView](../Assets/Scripts/Unity/CloudeView.cs) 生成角色时按各自的脚底偏移对齐地面，随后从战斗快照读取移动、跳跃和击退位置。两名角色共用[新战斗动作表](CombatSheets.md)，分别按自身骨长与鞋底高度求解。旧版[大肥鱼](BigFishMotion.md)和[克劳德 V7](CloudeMotion.md)编舞仅保留在各自的独立预览。动画只更新显示，不会修改判定和伤害。
 
 ## 旧版预制体（保留供参考）
 
@@ -44,7 +44,7 @@ Cloude 的旧咖色打底裤已替换。两份 Cloude FBX 均省略了被裤身�
 
 [CharacterClothSway](../Assets/code/Characters/CharacterClothSway.cs) 在 LateUpdate 给服饰骨叠加旋转。Strength 控制整体强度，Frequency Hz 控制回弹速度，Max Angle 限制单链的惯性转角。BigFish 的抬腿避让另限 30°。禁用组件会撤销附加旋转，保留动画本身的姿势。运行时替换骨架后调用 ResetMotion() 重新收集骨链。
 
-脚本只影响角色外观，不写入根运动、战斗判定或网络状态。没有布料自碰撞和场景碰撞。自定义大步幅、快速转身或极端姿势需要复查裙层与腿部、长发与衣袖的交叠。
+脚本只影响角色外观，不写入根运动、战斗判定或网络状态。此处的 CharacterClothSway 没有布料自碰撞和场景碰撞。CloudeDuel 使用独立的[裙发自碰撞与地面约束](CombatSheets.md#裙摆和头发)，不要叠加这两套驱动。自定义大步幅、快速转身或极端姿势需要复查裙层与腿部、长发与衣袖的交叠。
 
 ## 素材说明
 

@@ -671,10 +671,6 @@ namespace Cd.Duel
             }
         }
 
-        static FighterSnapshot ChargePose(FighterSnapshot f, int tick) =>
-            new FighterSnapshot(f.X, f.Y, f.Facing, FighterStateType.Breakthrough, f.Hp, f.Defense, f.Token,
-                actionFrame:tick, level:f.Level, burstTicks:f.BurstTicks);
-
         void Present(float dt, MatchSnapshot? predicted = null, float? hostTick = null, float? hostActionFrame = null)
         {
             // Position, facing and swing cues follow prediction. HUD, score and contact effects
@@ -685,20 +681,13 @@ namespace Cd.Duel
             var a=visual.Player; var b=visual.Rival;
             int charge = networkMovement ? confirmed.ChargeTick : match.ChargeTick;
             int clash = networkMovement ? confirmed.ClashTick : match.ClashTick;
-            if (charge > 0 || clash > 0)
-            {
-                bool firstCasting = networkMovement ? confirmed.ChargingPlayer : match.ChargingPlayer;
-                int tick = clash > 0 ? clash + MatchController.ChargeDuration : charge;
-                if (firstCasting || clash > 0)
-                {
-                    a = ChargePose(a, tick);
-                    hostActionFrame = null;
-                }
-                if (!firstCasting || clash > 0) b = ChargePose(b, tick);
-            }
+            bool firstCasting = networkMovement ? confirmed.ChargingPlayer : match.ChargingPlayer;
+            int charging = clash > 0 ? clash + MatchController.ChargeDuration : charge;
             one.Apply(a, hostTick ?? visual.Frame, visual.IsRoundOver, finish,
-                visual.RoundWinner == FighterId.Player, hostActionFrame);
-            two.Apply(b, visual.Frame, visual.IsRoundOver, finish, visual.RoundWinner == FighterId.Rival);
+                visual.RoundWinner == FighterId.Player, hostActionFrame, firstCasting || clash > 0 ? charging : 0);
+            two.Apply(b, visual.Frame, visual.IsRoundOver, finish, visual.RoundWinner == FighterId.Rival,
+                chargeFrame: !firstCasting || clash > 0 ? charging : 0);
+            one.ResolvePair(two);
             if (hud && impactOnOne is CombatEvent hit1)
                 hud.AlignImpact(true, two.ContactPoint(hit1.Move, b, a),
                     ImpactWeight(hit1));

@@ -4,7 +4,9 @@
 
 各对战地图使用 [BigFish07](../Assets/EFStudio/BigFish07.prefab) 和 [Cloude07](../Assets/EFStudio/Cloude07.prefab)。两套预制体保留原始蒙皮、骨架、表情形态键和材质。编辑器里的预制体以 A 姿展示。开战后由 [FighterMotion](../Assets/Scripts/FighterMotion/FighterMotion.cs) 负责采样动作，每个角色实例各自持有骨架和过渡姿势。无需再挂 Animator 或衣物摆动组件。EFHeadFrame 读取头部朝向以更新面部光照。
 
-[CloudeView](../Assets/Scripts/Unity/CloudeView.cs) 生成角色时按各自的脚底偏移对齐地面，随后从战斗快照读取移动、跳跃和击退位置。两套动作分别来自[大肥鱼](BigFishMotion.md)和[克劳德 V7](CloudeMotion.md)。动画只更新显示，不会修改判定和伤害。
+[CloudeView](../Assets/Scripts/Unity/CloudeView.cs) 将各自根节点放在快照的脚底位置。[SheetRig](../Assets/Scripts/FighterMotion/SheetRig.cs) 读取骨长，按 [动作表](CombatSheets.md) 解算关节、鞋底和手型。双方姿势完成后执行一次 `one.ResolvePair(two)`，处理身体接触、裙层与头发。单独的演出角色只做自身解算。
+
+[导入器版本 10](../Assets/Editor/DuelClothImport.cs) 为这两份模型的指定网格写入 TEXCOORD4。更新时要连同 [SoftPortrait](../Assets/EFStudio/SoftPortrait.shader) 和 [表面解算](../Assets/Scripts/FighterMotion/SheetRig.Surface.cs) 一起更新。如果沿用了旧导入缓存，请重新导入 `Assets/EFStudio/Models` 下的 BigFish07.fbx 和 Cloude07.fbx。检查裙腰固定区、背面标签和荷叶内衬。完整骨骼映射与重点帧见 [双人校对说明](CombatSheets.md)。
 
 ## 旧版预制体（保留供参考）
 
@@ -40,7 +42,7 @@ Cloude 的旧咖色打底裤已替换。两份 Cloude FBX 均省略了被裤身�
 
 检查单件时可在预制体副本上只显示对应的 Skinned Mesh Renderer。两件都使用骨骼蒙皮，未启用布料碰撞。深蹲、踢腿及交叉步时，Cloude 的裤脚内侧可能与腿接触。BigFish 的腰部与原裙内衬局部重叠。
 
-## 调节摆动
+## 旧版预制体的摆动
 
 [CharacterClothSway](../Assets/code/Characters/CharacterClothSway.cs) 在 LateUpdate 给服饰骨叠加旋转。Strength 控制整体强度，Frequency Hz 控制回弹速度，Max Angle 限制单链的惯性转角。BigFish 的抬腿避让另限 30°。禁用组件会撤销附加旋转，保留动画本身的姿势。运行时替换骨架后调用 ResetMotion() 重新收集骨链。
 

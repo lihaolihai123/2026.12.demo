@@ -1,0 +1,7 @@
+{
+  "name":"Cd.Motion.Playback.Tests",
+  "references":["Cd.Combat.Contracts", "Unity.InputSystem"],
+  "optionalUnityReferences":["TestAssemblies"],
+  "defineConstraints":["UNITY_INCLUDE_TESTS"],
+  "autoReferenced":false
+}

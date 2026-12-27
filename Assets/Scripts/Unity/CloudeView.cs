@@ -17,7 +17,7 @@ namespace Cd.Duel
                 SceneManager.MoveGameObjectToScene(root.gameObject, scene);
 
             var model = Object.Instantiate(prefab, root);
-            motion = new FighterMotion(model.transform, fish, localFootwork);
+            motion = new FighterMotion(model.transform, fish, localFootwork, pairedUpdate: true);
             if (!localFootwork) return;
             foreach (var bone in model.GetComponentsInChildren<Transform>(true))
                 switch (bone.name)
@@ -64,11 +64,12 @@ namespace Cd.Duel
         }
 
         public void ResetMotion() => motion.Reset();
+        public void ResolvePair(CloudeView rival) => motion.ResolvePair(rival.motion);
 
-        public void Apply(FighterSnapshot fighter, float tick, bool ended, float finish, bool won, float? actionFrame = null)
+        public void Apply(FighterSnapshot fighter, float tick, bool ended, float finish, bool won, float? actionFrame = null, int chargeFrame = 0)
         {
             root.position = new Vector3((float)fighter.X, (float)fighter.Y, 0);
-            motion.Apply(fighter, tick, ended, finish, won, actionFrame ?? fighter.ActionFrame);
+            motion.Apply(fighter, tick, ended, finish, won, actionFrame ?? fighter.ActionFrame, chargeFrame);
         }
     }
 }

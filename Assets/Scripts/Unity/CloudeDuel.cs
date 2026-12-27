@@ -43,6 +43,9 @@ namespace Cd.Duel
         MaterialPropertyBlock stageData;
         [SerializeField] DuelSoundBank sounds;
         DuelEffects effects;
+        [SerializeField, Tooltip("关闭新接触笔触，沿用 HUD 火花、光束与落地效果。进入场景时读取。")]
+        bool useLegacyHitEffects;
+        DuelVfx vfx;
         LocalDuelInput first,second;
         double accumulator;
         const float EdgeMargin = .70f;
@@ -103,6 +106,7 @@ namespace Cd.Duel
             two = SpawnFighter(false);
             stageData=new MaterialPropertyBlock();
             effects = new DuelEffects(gameObject, sounds, true);
+            vfx = new DuelVfx(lens, hud, !useLegacyHitEffects);
             if (!menu) LocalPads.Standalone(networkMovement || cpu);
             padFeedback = new DuelPadFeedback();
             if (!lens.orthographic && localStageHalfWidth >= rules.RivalStartX)
@@ -154,6 +158,7 @@ namespace Cd.Duel
         {
             padFeedback?.Stop();
             match.EventRaised-=OnCombat;
+            vfx?.Dispose();
             CloseFinishers();
         }
 
@@ -218,6 +223,7 @@ namespace Cd.Duel
             help=false;
             if (standaloneMusic) standaloneMusic.Play(battleMusic, .64f);
             effects.Reset();
+            vfx.Reset();
             one.ResetMotion();
             two.ResetMotion();
             if (nextRound) match.StartRound();
@@ -235,27 +241,35 @@ namespace Cd.Duel
 
         void OnCombat(CombatEvent e)
         {
-            if(e.Kind!=CombatEventKind.Hit && e.Kind!=CombatEventKind.Blocked &&
-               e.Kind!=CombatEventKind.GuardBroken && e.Kind!=CombatEventKind.Parried) return;
-            lessons?.Contact(e,State);
-            bool p1=e.Target==FighterId.Player;
-            var target=p1?State.Player:State.Rival;
-            var source=p1?State.Rival:State.Player;
-            float h=(float)Strike.Get(e.Move).Height;
-            if (e.Move is MoveId.AirPunch or MoveId.AirKick) h += (float)source.Y;
-            if (hud) hud.Impact(new Vector3((float)target.X-.16f*source.Facing,h,0),e);
-            padFeedback?.Contact(e);
+            if (e.Kind is CombatEventKind.BreakthroughCompleted or CombatEventKind.BreakthroughInterrupted)
+            {
+                vfx.Progress(e.Source, e.Kind == CombatEventKind.BreakthroughCompleted, State);
+                return;
+            }
+            if (e.Kind is not (CombatEventKind.Hit or CombatEventKind.Blocked or
+                CombatEventKind.GuardBroken or CombatEventKind.Parried)) return;
+            lessons?.Contact(e, State);
             if (!networkMovement)
             {
                 var index=e.Source==FighterId.Player?0:1;
                 Damage[index]+=(int)System.Math.Round(e.Amount*100);
                 if(e.Kind==CombatEventKind.Hit) { Hits[index]++; Best[index]=Mathf.Max(Best[index],e.ComboHits); }
             }
-            // A film owns its impact sound and timing. Online stop is driven by the host.
-            if (e.Move == MoveId.Finisher && (networkMovement ? confirmed.FinisherTick : match.FinisherTick) != 0) return;
+            // The film owns its sound and picture. Its real damage tick still
+            // drives the original controller impulse and authoritative totals.
+            if (e.Move == MoveId.Finisher && (networkMovement ? confirmed.FinisherTick : match.FinisherTick) != 0)
+            {
+                if (hud) hud.Impact(default, e, showContact: false);
+                padFeedback?.Contact(e);
+                return;
+            }
+            // Presentation expiry must never shorten the simulation's hit stop.
             if (!networkMovement)
                 stop = Mathf.Max(stop, Strike.Get(e.Move).LocalHitStop(e.Kind, e.ComboHits) / (float)MatchRules.FramesPerSecond);
-            if (p1) impactOnOne = e; else impactOnTwo = e;
+            if (!vfx.Confirm(e, State, out var point)) return;
+            if (hud) hud.Impact(point, e);
+            padFeedback?.Contact(e);
+            if (e.Target == FighterId.Player) impactOnOne = e; else impactOnTwo = e;
         }
 
         bool LessonInput(Keyboard k, float dt)
@@ -419,6 +433,11 @@ namespace Cd.Duel
                 return false;
             }
             if (movieFailed) return false;
+            if (!showingFinisher)
+            {
+                vfx.ClearScene();
+                impactOnOne = impactOnTwo = null;
+            }
             showingFinisher = true;
             bool otherFish = bigFish && (!networkMovement || DuelMenu.Instance) &&
                 (action.PlayerCasting ? p2BigFish : p1BigFish);
@@ -445,6 +464,8 @@ namespace Cd.Duel
         internal void SetNetworkStatus(string status)
         {
             CloseFinishers();
+            vfx?.ClearScene();
+            impactOnOne = impactOnTwo = null;
             padFeedback?.Stop();
             clashDisplayTick = 0;
             lastPing = -1;
@@ -480,6 +501,7 @@ namespace Cd.Duel
                 one.ResetMotion();
                 two.ResetMotion();
                 effects.Reset();
+                vfx.Reset();
                 lastFirstHit = lastSecondHit = 0;
                 shake = shakeY = shakeAge = finish = 0;
                 if (hud)
@@ -683,17 +705,24 @@ namespace Cd.Duel
             int clash = networkMovement ? confirmed.ClashTick : match.ClashTick;
             bool firstCasting = networkMovement ? confirmed.ChargingPlayer : match.ChargingPlayer;
             int charging = clash > 0 ? clash + MatchController.ChargeDuration : charge;
+            int chargeA = firstCasting || clash > 0 ? charging : 0;
+            int chargeB = !firstCasting || clash > 0 ? charging : 0;
             one.Apply(a, hostTick ?? visual.Frame, visual.IsRoundOver, finish,
-                visual.RoundWinner == FighterId.Player, hostActionFrame, firstCasting || clash > 0 ? charging : 0);
+                visual.RoundWinner == FighterId.Player, hostActionFrame, chargeA);
             two.Apply(b, visual.Frame, visual.IsRoundOver, finish, visual.RoundWinner == FighterId.Rival,
-                chargeFrame: !firstCasting || clash > 0 ? charging : 0);
+                chargeFrame: chargeB);
             one.ResolvePair(two);
-            if (hud && impactOnOne is CombatEvent hit1)
-                hud.AlignImpact(true, two.ContactPoint(hit1.Move, b, a),
-                    ImpactWeight(hit1));
-            if (hud && impactOnTwo is CombatEvent hit2)
-                hud.AlignImpact(false, one.ContactPoint(hit2.Move, a, b),
-                    ImpactWeight(hit2));
+            vfx.Advance(dt);
+            if (impactOnOne is CombatEvent hit1)
+            {
+                Vector3 point = vfx.Contact(hit1, State.Frame, two, one, b, a);
+                if (hud) hud.AlignImpact(true, point, ImpactWeight(hit1));
+            }
+            if (impactOnTwo is CombatEvent hit2)
+            {
+                Vector3 point = vfx.Contact(hit2, State.Frame, one, two, a, b);
+                if (hud) hud.AlignImpact(false, point, ImpactWeight(hit2));
+            }
             impactOnOne = impactOnTwo = null;
             float halfHeight = battleHalfHeight;
             float centerX = 0;
@@ -732,10 +761,11 @@ namespace Cd.Duel
             stageData.SetVector("_Feet",new Vector4((float)a.X,(float)a.Y,(float)b.X,(float)b.Y));
             stageData.SetVector("_RingStrength",new Vector4(a.BurstTicks>0?3:1+a.Level,b.BurstTicks>0?3:1+b.Level,0,0));
             backdrop.SetPropertyBlock(stageData);
+            vfx.Present(State, a, b, one, two, chargeA, chargeB, networkMovement);
             if (hud) hud.Show(lens, State, dt, finish, visual.Player, visual.Rival);
             if (hud)
             {
-                hud.DrawLanding(lens, visual);
+                if (!vfx.Available) hud.DrawLanding(lens, State);
                 if (networkMovement) hud.ShowFinisher(confirmed, false, clashDisplayTick);
                 else hud.ShowFinisher(match, lessons?.Demonstrating == true);
             }

@@ -142,11 +142,13 @@ namespace Cd.Duel
             target.impactScale = Mathf.Lerp(.72f, 1.24f, Mathf.InverseLerp(2, 6, strength));
         }
 
-        public void Impact(Vector3 point, CombatEvent e)
+        public void Impact(Vector3 point, CombatEvent e) => Impact(point, e, true);
+
+        internal void Impact(Vector3 point, CombatEvent e, bool showContact)
         {
             bool p1 = e.Target == FighterId.Player;
             Side target = p1 ? left : right, attacker = p1 ? right : left;
-            target.contactTime = 1.1f;
+            target.contactTime = showContact ? 1.1f : 0;
             target.impactScale = 1f;
             target.kind = e.Kind;
             target.contact = point;
@@ -185,6 +187,17 @@ namespace Cd.Duel
             return Vector2.Scale(new Vector2(p.x-.5f, p.y-.5f), canvasRect.rect.size);
         }
 
+        bool strokes;
+
+        internal void SetStrokes(bool enabled)
+        {
+            strokes = enabled;
+            if (!enabled) return;
+            left.pulse.alpha = right.pulse.alpha = 0;
+            foreach (var ray in left.sparks) ray.gameObject.SetActive(false);
+            foreach (var ray in right.sparks) ray.gameObject.SetActive(false);
+        }
+
         void Effects(Camera camera, Side side, FighterSnapshot f)
         {
             if (side.meter != null)
@@ -201,7 +214,8 @@ namespace Cd.Duel
                 side.breakthrough.anchoredPosition = Project(camera, new Vector3((float)f.X, 1.74f, 0));
                 side.charge.Fill((float)f.BreakthroughSeconds / 3);
             }
-            bool beam = f.Move == MoveId.Ultimate && f.ActionFrame >= 12 && f.ActionFrame < 35;
+            bool beam = !strokes && f.Move == MoveId.Ultimate &&
+                f.ActionFrame is >= DuelVfxProfile.PulseStart and <= DuelVfxProfile.PulseEnd;
             side.pulse.alpha = beam ? Mathf.InverseLerp(35, 22, f.ActionFrame) : 0;
             if (beam)
             {
@@ -223,6 +237,7 @@ namespace Cd.Duel
                 side.kind == CombatEventKind.Blocked ? right.accent : left.accent;
             side.parry.color = color;
             side.parry.rectTransform.anchoredPosition = Vector2.up * (125 + 50*t);
+            if (strokes) return;
             for (int i = 0; i < side.sparks.Length; i++)
             {
                 var ray = side.sparks[i];
@@ -297,4 +312,3 @@ namespace Cd.Duel
         }
     }
 }
-

@@ -25,7 +25,7 @@ namespace Cd.Duel
         readonly Quaternion[] samples = new Quaternion[Slots * Channels];
         readonly bool[] hold = new bool[Slots];
         Transform[] limbs;
-        MotionSheet active;
+        MotionSheet active, departure;
         int role, direction;
         bool stationary, probing;
         float previousBlend;
@@ -43,6 +43,55 @@ namespace Cd.Duel
             for (int i = 0; i < count; i++) output[start + i] = inv * limbs[i].rotation;
         }
 
+        void BlendPose(float blend, int facing)
+        {
+            bool previousStep = departure?.IsShuffle == true;
+            bool dash = active.id is "D_Dash" or "D_Back";
+            bool stepping = (active.IsShuffle || dash) && (previousStep || departure?.id == "M01");
+            bool stopping = previousStep && active.id == "M01";
+            // Set the raised foot down first. On double support recover the
+            // shoe furthest from its neutral position first.
+            bool leftFirst = stopping && (Mathf.Abs(from[13].y - from[22].y) > .004f
+                ? from[13].y > from[22].y
+                : Mathf.Abs(from[13].x - pose[13].x) > Mathf.Abs(from[22].x - pose[22].x));
+            for (int i = 0; i < pose.Length; ++i)
+            {
+                if (i is (>= 13 and <= 15) or (>= 22 and <= 24))
+                {
+                    if (stepping)
+                    {
+                        // The new curve already includes this tick's travel.
+                        // Crossfading a planted ankle would drag it with the root.
+                        // If a tap interrupted a recovery, fade only its offset.
+                        if (dash || !previousStep)
+                        {
+                            // A dash has already travelled on tick one. Its
+                            // unshifted stance is stored on the final frame.
+                            var rest = dash ? active.keys[^1].a : active.keys[0].a;
+                            int j = i * 3;
+                            var neutral = new Vector3(rest[j] * facing, rest[j + 1], -rest[j + 2] * facing);
+                            pose[i] += (from[i] - neutral) * (1 - blend);
+                        }
+                        continue;
+                    }
+                    if (stopping)
+                    {
+                        float delay = (i < 22) == leftFirst ? 0 : .23f;
+                        float t = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(delay, delay + .77f, blend));
+                        var target = pose[i];
+                        pose[i] = Vector3.Lerp(from[i], target, t);
+                        if (i == 13 || i == 22)
+                        {
+                            float lift = Mathf.Min(.024f, .13f * Mathf.Abs(target.x - from[i].x));
+                            pose[i].y = Mathf.Max(pose[i].y, target.y + 4 * t * (1 - t) * lift);
+                        }
+                        continue;
+                    }
+                }
+                pose[i] = Vector3.Lerp(from[i], pose[i], blend);
+            }
+        }
+
         void Evaluate(MotionSheet sheet, int actor, float frame, bool inPlace, int facing, float blend)
         {
             if (sheet != active || actor != role || inPlace != stationary || facing != direction)
@@ -53,7 +102,11 @@ namespace Cd.Duel
 
             frame = Mathf.Clamp(frame, sheet.First, sheet.Frames);
             int first = Mathf.FloorToInt(frame), last = Mathf.CeilToInt(frame);
-            int a = Mathf.Max(sheet.First, first - LookAhead), b = Mathf.Min(sheet.Frames, last + LookAhead);
+            // Shuffle guards are smooth periodic curves. They only need the
+            // current interval, even across a loop or a direction change.
+            bool walking = sheet.IsShuffle;
+            int a = walking ? first : Mathf.Max(sheet.First, first - LookAhead);
+            int b = walking ? last : Mathf.Min(sheet.Frames, last + LookAhead);
             // At normal speed one new pose enters the window per tick. Skip
             // fingers, face, dress and hair while sampling the guide rotations.
             probing = true;
@@ -70,14 +123,14 @@ namespace Cd.Duel
                 System.Array.Clear(ready, slot * Channels, sampled);
                 guideMask[slot] = controlMask[slot] = 0;
                 stamp[slot] = f;
-                hold[slot] = f == sheet.First || f == sheet.Frames;
+                hold[slot] = walking || f == sheet.First || f == sheet.Frames;
+                if (walking) continue;
                 foreach (var k in sheet.keys)
                     if (k.frame == f && k.stop > 0) { hold[slot] = true; break; }
             }
             probing = false;
             Read(sheet, actor, frame, inPlace, facing);
-            if (blend < 1)
-                for (int i = 0; i < pose.Length; ++i) pose[i] = Vector3.Lerp(from[i], pose[i], blend);
+            if (blend < 1) BlendPose(blend, facing);
             // Follow the moving target from the last blended orientation.
             // Slerping from a fixed start can switch hemispheres mid-crossfade
             // when the target passes 180 degrees (jab into the opposite hand).
@@ -87,7 +140,9 @@ namespace Cd.Duel
             for (int i = 0; i < count; ++i)
             {
                 var q = Guide(first, i);
-                if (last != first) q = Arc(first, i, q, frame - first);
+                if (last != first)
+                    q = walking ? Quaternion.SlerpUnclamped(q, Guide(last, i), frame - first)
+                                : Arc(first, i, q, frame - first);
                 incoming[i] = blend < 1 ? Quaternion.Slerp(outgoing[i], q, step) : q;
                 if (blend < 1) outgoing[i] = incoming[i];
             }

@@ -300,8 +300,10 @@ namespace Cd.Duel
                         return ("M01", 1, 0);
                     return (strikeId, StrikeFrame(MotionSheets.Get(strikeId), f.Move, frame), 0);
                 case Move:
-                    string walk = f.Direction == f.Facing ? "M02" : "M03";
-                    return (walk, Phase(walk, Mathf.Repeat(stride, 1)), 0);
+                    // Both sheets share one spatial phase, with opposite timelines.
+                    return f.Direction == f.Facing
+                        ? ("M02", Phase("M02", stride), 0)
+                        : ("M03", Phase("M03", 1 - stride), 0);
                 case Jump:
                     return Air(f, frame);
                 case Crouch:
@@ -337,9 +339,8 @@ namespace Cd.Duel
             // The long step back ends behind the neutral stance. Spread its
             // last transfer of weight over the first fraction of idle.
             if (id == "M01" && lastId is ("H03_B" or "H02")) return 6;
-            if (id == "M01" && state == Move) return 5;
-            if (next == Move && state == Idle && lastId == "M01") return 1;
-            if (next == Move && state == Move && lastId is not ("J08" or "J09" or "J13" or "H13")) return 2;
+            if (id == "M01" && lastId is ("M02" or "M03")) return 7;
+            if (next == Move && lastId is ("M01" or "M02" or "M03")) return 4;
             if ((state == Crouch && id != "M07") || state == Breakthrough || lastId is ("J08" or "J09" or "J13" or "H13")) return 5;
             return 3;
         }
@@ -401,12 +402,10 @@ namespace Cd.Duel
             UpdateLanding(f, frame, delta, enter);
             if (f.State == Move)
             {
-                // Reversing a shuffle reverses its phase. Keep the airborne leg
-                // in motion and the supporting shoe under the same world point.
+                // Distance already includes burst, walls and fractional network
+                // samples. Only the visual cadence changes, never world velocity.
                 if (!valid || state != Move) stride = 0;
-                else if ((lastId == "M02" || lastId == "M03") &&
-                         (lastId == "M02") != (f.Direction == f.Facing)) stride = 1 - stride;
-                stride = Mathf.Repeat(stride + Mathf.Abs(travel) / SheetRig.StepLength, 1);
+                stride = Mathf.Repeat(stride + travel * f.Facing / MotionSheet.ShuffleDistance, 1);
             }
             var (id,time,actor) = Select(f, frame, ended, finish, won);
             // Keep the landmarks in one basis. Blending opposing vectors directly

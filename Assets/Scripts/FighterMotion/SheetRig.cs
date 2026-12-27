@@ -8,7 +8,6 @@ namespace Cd.Duel
     // and limb lengths are the only model-specific input to the solve.
     public sealed partial class SheetRig
     {
-        internal const float StepLength = .52f;
         readonly Transform model, centre;
         readonly Bone pelvis, spine, chest, neck, head;
         readonly Side left, right;
@@ -122,6 +121,7 @@ namespace Cd.Duel
 
         internal void SavePose()
         {
+            departure = active;
             oldSwing = swing;
             Array.Copy(pose, from, pose.Length);
             ReadRotations(outgoing, 0);
@@ -162,16 +162,11 @@ namespace Cd.Duel
                 string id = sheet.id;
                 if (id[0] == 'C' || id == "K03_D" || id == "H02" || id == "H10" || id == "H10_L")
                     remove.x = raw[0] - Mathf.Clamp(raw[0] - first[0], -.115f, .115f);
-                if (id is "M02" or "M03" or "M08" or "M09" or "G03" or "G04" or "G07" or "G08")
+                if (id is "M08" or "M09" or "G03" or "G04" or "G07" or "G08")
                 {
-                    // Match the foot plant to distance travelled. Preserve the
-                    // neutral stance width; only the step displacement scales.
-                    float source = sheet.keys[^1].Data(actor)[0] - first[0];
-                    float step = id is "M02" or "M03" ? Mathf.Sign(source) * StepLength : source;
+                    // Guard and crouch drills retain their original travel.
+                    float step = sheet.keys[^1].Data(actor)[0] - first[0];
                     float t = Mathf.InverseLerp(sheet.First, sheet.Frames, frame);
-                    float adjust = step / source - 1;
-                    raw[39] += (raw[39] - first[39]) * adjust;
-                    raw[66] += (raw[66] - first[66]) * adjust;
                     remove.x = step * t;
                     float body = remove.x - raw[0];
                     for (int j = 0; j < 26; ++j)

@@ -415,42 +415,56 @@ for fish in (True, False):
     )
 
 
-# The body root covers the logical 1.32 / 1.04 m. Place each supporting foot against that motion.
+# Dashes follow Fighter.DashStep's displacement, including its first tick.
+# Late toe-off and early forefoot contact give the two feet separate jobs
+# without pinning either ankle at a maximum reach through the whole glide.
 def step(f, front):
     sign = 1 if front else -1
-    d = 17 if front else 19
-    t = (f - 1) / (d - 1)
-    w = math.sin(math.pi * t)
-    p = base(0.055 * w * sign, 0.819 - 0.111 * w, (9 + 16 * w) if front else 9 - 19 * w, 30 - 11 * w)
-    a = 1.32 if front else 1.04
+    duration = 17 if front else 19
+    t = f / duration
+    distance = 1.32 if front else 1.04
 
-    def ease(n):
-        z = min(max(n / d, 0), 1)
-        return z * z * (3 - 2 * z)
+    def ease(u):
+        return u * u * (3 - 2 * u)
 
-    # The front shoe is free first. Catch the body on the opposing toe and replant.
-    travel = a * (ease(f) - ease(1)) / (1 - ease(1))
+    def pulse(center, width):
+        return ease(max(0, 1 - abs(t - center) / width))
+
+    push = pulse(0.23, 0.23)
+    brake = pulse(0.82, 0.18)
+    glide = 16 * t * t * (1 - t) * (1 - t)
+    x = sign * (0.026 * glide - 0.023 * push - 0.014 * brake)
+    y = 0.819 - 0.052 * push - 0.019 * glide - 0.045 * brake
+    lean = 9 + (9 if front else -5) * glide + 2 * push
+    p = base(x, y, lean, 30 - sign * 5 * glide, look=9, hip=22 + sign * 4 * glide)
+    cx, cy, _ = read3(p, 1)
+    # Slide the lead elbow in along the ribs. Even on a retreat both
+    # fists stay in front of the chest, with the rear hand at the jaw.
+    arm(p, 1, (cx + 0.221 - 0.039 * glide, cy - 0.208, -0.246),
+        (cx + 0.284 - 0.031 * glide, cy + 0.078, -0.156))
+    arm(p, -1, (cx + 0.111, cy - 0.192, 0.222),
+        (cx + 0.168, cy + 0.119 + 0.01 * glide, 0.136))
+    p = mix(idle, p, ease(min(1, t / 0.22, (1 - t) / 0.19)))
     for s in (1, -1):
+        first = s == sign
+        start, end = (0.11, 0.85) if first else (0.145, 0.90)
+        u = min(1, max(0, (t - start) / (end - start)))
+        lift = math.sin(math.pi * u) ** 2
         shoe = 0.288 if s == 1 else -0.311
-        free = s == sign
-        u = (t - 0.075) / 0.545 if free else (t - 0.315) / 0.587
-        u = min(max(u, 0), 1)
-        lift = math.sin(math.pi * u)
-        x = shoe + max(-0.239, min(0.197, sign * (a * u * u * (3 - 2 * u) - travel)))
+        dx = sign * distance * (ease(u) - ease(t))
+        pitch = (14 - 22 * u if front and first else 15 - 6 * u) * lift
         foot(
             p,
             s,
-            (x, 0.085 + 0.128 * lift, -s * 0.158),
+            (shoe + dx, 0.085 + (0.083 if first else 0.066) * lift, -s * 0.158),
             (
-                (0.31 if s == 1 else 0.025) + 0.54 * (x - shoe) + 0.08 * w,
-                0.457 - 0.08 * w + 0.143 * lift,
-                -s * 0.177,
+                (0.341 if s == 1 else -0.009) + 0.52 * dx + 0.042 * lift,
+                (0.511 if s == 1 else 0.390) - 0.024 * (push + brake) + 0.078 * lift,
+                -s * 0.183,
             ),
-            lift * (9 if free else 20),
+            pitch,
+            -8 if s == 1 else 25,
         )
-        if free:
-            off(p, 9 if s == 1 else 18, -0.216 * w, -0.046 * w)
-            off(p, 10 if s == 1 else 19, -0.156 * w, -0.091 * w)
     return p
 
 
@@ -459,19 +473,24 @@ for front in (True, False):
     move(
         "D_Dash" if front else "D_Back",
         "前冲 · 越步制动" if front else "后撤 · 护头回架",
-        (1, "起势", idle),
         *[
             (f, label, step(f, front))
             for f, label in [
-                (3, "脚尖蹬地"),
-                (5, "让出前腿"),
-                (8, "越步"),
-                (11, "反脚承重"),
-                (end - 3, "后跟着地"),
+                (1, "压步"),
+                (2, "蹬地"),
+                (3, "提跟"),
+                (5, "移重心"),
+                (8, "屈膝掠步"),
+                (11, "收髋"),
+                (end - 4, "探地"),
+                (end - 3, "接地缓冲"),
+                (end - 2, "落稳"),
+                (end - 1, "回架"),
             ]
         ],
         (end, "稳住", idle),
     )
+
 # A short outward parry leaves a free rear hand for the counter.
 guard = raw("G02")
 parry = base(0.028, 0.741, 12, 49)

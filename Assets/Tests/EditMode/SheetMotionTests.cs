@@ -38,6 +38,97 @@ namespace Cd.Combat.Tests
                 Assert.AreEqual(peaks[i], MotionSheets.Get(ids[i]).Contact, ids[i]);
         }
 
+        [TestCase("M02", 40, 1)]
+        [TestCase("M03", 45, -1)]
+        public void WalkingClipsUseEightyPercentCadenceAndACompactGuard(string id, int frames, int sign)
+        {
+            var sheet = MotionSheets.Get(id);
+            Assert.AreEqual(frames, sheet.Frames - sheet.First + 1);
+            Assert.AreEqual(sign * .65f, sheet.keys[^1].a[78] - sheet.keys[0].a[78], .0001f);
+            foreach (var key in sheet.keys)
+            {
+                var a = key.a;
+                Assert.That(a[39] - a[66], Is.InRange(.30f, .61f), key.label);
+                Assert.That(a[40], Is.InRange(.084f, .13f), key.label);
+                Assert.That(a[67], Is.InRange(.084f, .13f), key.label);
+                Assert.Greater(a[30], a[3], key.label);
+                Assert.Greater(a[57], a[3], key.label);
+            }
+        }
+
+        [TestCase("D_Dash", 17, 1.32f)]
+        [TestCase("D_Back", 19, -1.04f)]
+        public void DashKeepsTheGuardAndPlantsOnTheFirstTick(string id, int frames, float distance)
+        {
+            var sheet = MotionSheets.Get(id);
+            Assert.AreEqual(frames, sheet.Frames);
+            float firstStep = distance * Mathf.SmoothStep(0, 1, 1f / frames);
+            foreach (int ankle in new[] { 39, 66 })
+                Assert.AreEqual(sheet.keys[^1].a[ankle], sheet.keys[0].a[ankle] + firstStep, .0001f);
+            foreach (var key in sheet.keys)
+            {
+                var a = key.a;
+                Assert.That(a[39] - a[66], Is.InRange(.55f, .76f), key.label);
+                Assert.Greater(a[30], a[3], key.label);
+                Assert.Greater(a[57], a[3], key.label);
+            }
+        }
+
+        [TestCase(true, 1)]
+        [TestCase(true, -1)]
+        [TestCase(false, 1)]
+        [TestCase(false, -1)]
+        public void ShufflePlantsThroughStartReverseAndRelease(bool fish, int facing)
+        {
+            string name = fish ? "BigFish07" : "Cloude07";
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>($"Assets/EFStudio/{name}.prefab");
+            var model = Object.Instantiate(prefab);
+            try
+            {
+                var motion = new FighterMotion(model.transform, fish);
+                var bones = model.GetComponentsInChildren<Transform>(true);
+                var lead = bones.First(t => t.name == "足首.L");
+                var rear = bones.First(t => t.name == "足首.R");
+                int tick = 0;
+                void Pose(int step, int dir, int frame)
+                {
+                    // Sixteen evenly spaced samples over one 0.65 m cycle.
+                    double x = facing * .65 * step / 16;
+                    model.transform.position = Vector3.right * (float)x;
+                    var state = dir == 0 ? FighterStateType.Idle : FighterStateType.Move;
+                    var f = new FighterSnapshot(x, 0, facing, state, 500, 100, 0,
+                        actionFrame: frame, direction: dir * facing);
+                    motion.Apply(f, ++tick, false, 0, false, frame);
+                }
+
+                Pose(0, 0, 1);
+                var left = lead.position;
+                var right = rear.position;
+                for (int i = 1; i <= 16; ++i)
+                {
+                    Pose(i, 1, i);
+                    Assert.AreEqual("M02", motion.CurrentSheet);
+                    if (i <= 3) Assert.Less(Vector3.Distance(left, lead.position), .005f);
+                    Assert.That(facing * (lead.position.x - rear.position.x), Is.InRange(.29f, .62f));
+                }
+                Assert.Less(Vector3.Distance(left + model.transform.position, lead.position), .005f);
+                Assert.Less(Vector3.Distance(right + model.transform.position, rear.position), .005f);
+                for (int i = 17; i <= 23; ++i) Pose(i, 1, i);
+                var beforeLeft = lead.position;
+                var beforeRight = rear.position;
+                Pose(24, 1, 24);
+                Pose(24, 1, 24); // Held snapshot.
+                Pose(23, -1, 1);
+                Assert.AreEqual("M03", motion.CurrentSheet);
+                Assert.Less(Vector3.Distance(beforeLeft, lead.position), .005f);
+                Assert.Less(Vector3.Distance(beforeRight, rear.position), .005f);
+                for (int i = 1; i <= 7; ++i) Pose(23, 0, i);
+                Assert.Less(Vector3.Distance(left + model.transform.position, lead.position), .005f);
+                Assert.Less(Vector3.Distance(right + model.transform.position, rear.position), .005f);
+            }
+            finally { Object.DestroyImmediate(model); }
+        }
+
         [TestCase(true)]
         [TestCase(false)]
         public void ChargeRecoilAndParriedJumpHaveSeparateExits(bool fish)

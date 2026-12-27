@@ -38,6 +38,11 @@ namespace Cd.Duel
         // stay constant even between a fast stride and an abrupt foot plant.
         internal void Prepare()
         {
+            if (IsShuffle)
+            {
+                PrepareShuffle();
+                return;
+            }
             Tangents(keys);
             PreparePath();
         }

@@ -1,7 +1,6 @@
 using ArenaDemo.Networking;
 using UnityEngine;
 using UnityEngine.InputSystem;
-using UnityEngine.UI;
 using static Cd.Duel.MenuCanvas;
 
 namespace Cd.Duel
@@ -9,13 +8,24 @@ namespace Cd.Duel
     public sealed partial class DuelMenu
     {
         bool Waiting => Online && snapshot.Guest == Fusion.PlayerRef.None;
+
+        // Both model renders face right. Crop at the panel aspect before
+        // mirroring so the result cards and featured panel keep the same proportions.
+        UnityEngine.UI.RawImage FighterBanner(Texture2D art, Rect panel, Vector2 center, float span, bool mirror)
+        {
+            if (!art) return ui.Fill(panel.x, panel.y, panel.width, panel.height, Ink);
+            float ratio = panel.width * art.height / (panel.height * art.width);
+            float du = span * Mathf.Min(1f, ratio), dv = span * Mathf.Min(1f, 1f / ratio);
+            float u = Mathf.Clamp(center.x - du * .5f, 0, 1 - du);
+            float v = Mathf.Clamp(center.y - dv * .5f, 0, 1 - dv);
+            return ui.Art(art, panel.x, panel.y, panel.width, panel.height,
+                mirror ? u + du : u, v, mirror ? -du : du, dv);
+        }
+
         void Face(int i, float x, float y, float w, float h, bool blank = false)
         {
-            int hero = Picks[i];
-            bool flip = (i == 0) == (hero == 0);
-            var img = hero == 1
-                ? ui.Art(fishArt, x, y, w, h, flip ? .825f : .015f, .075f, flip ? -.81f : .81f, .81f)
-                : ui.Art(versusArt, x, y, w, h, flip ? .981f : .561f, .107f, flip ? -.42f : .42f, .38f);
+            var img = FighterBanner(Picks[i] == 1 ? fishArt : versusArt, new Rect(x, y, w, h),
+                new Vector2(.42f, .48f), .81f, mirror: i == 1);
             if (blank) img.color = Hex("27394A");
             ui.Fade(x, y + h * .50f, w, h * .5f + 1, Ink);
         }

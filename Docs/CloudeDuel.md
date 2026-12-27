@@ -172,10 +172,7 @@ U 可将地面对手短暂打起，试试 U → I 或 K → U → 空格。常�
 
 连续命中按相邻两次直接命中间隔不超过 1.1 秒统计，受到反击或攻击被挡会中断。HITS 和 DMG 只用于显示，不影响硬直和伤害。开场字样最多持续一秒，不锁定操作，打中时立即收起。
 
-两侧共用一张[原创头像](../Assets/Art/UI/Battle/Cloude.png)，使用内置图像生成工具生成，仅用于界面。生成提示词如下。
-
-> Create an original 1:1 square illustrated avatar asset for a polished anime fighting game HUD. Extreme closeup of the determined face of an adult female AI duel champion looking toward the right. Her vivid amber and honey-gold eyes with catchlights are the strong focal point, sharply angled lively brows, subtle confident smirk, sweeping burnt orange and copper bangs with creamy light reflections, tiny ivory starburst flower hair clip at the left edge. Three-quarter face turned slightly to the right in dynamic perspective. Both eyes visible. Eyes on horizontal midline, face occupies 95 percent of the image, crop top of head and chin, no torso. Clean cel-shaded Japanese arcade key art, sharp dark ink lines, rich warm saturated tones, peach skin, strong turquoise rim lighting at left, tiny sliver of dark teal background behind hair. Perfect legibility at thumbnail size. Edge-to-edge full bleed. Just the illustration. No text, no letters, no borders, no graphics, no UI, no logo, no watermark.
-
+[克劳德](../Assets/Art/UI/Battle/Cloude.png) 和 [大肥鱼](../Assets/Art/UI/Battle/BigFish.png) 都采用 512 × 512 的角色模型近景。克劳德由 07 版模型渲染，按大肥鱼的构图对齐双眼和下巴，原图朝右。选人、排位、战斗血条和结算卡共用这两张资源，右侧镜像由界面负责。更新图片时保留原有 GUID 与精灵引用。
 
 ### 调试与扩展
 

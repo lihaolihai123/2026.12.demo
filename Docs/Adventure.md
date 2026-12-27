@@ -109,6 +109,6 @@
 - **首次发行**或需要更换启动器时，才执行 `./scripts/Package-Adventure.ps1 -Full`。这会校验并替换完整 EXE、重建基础版清单，清理旧补丁和临时 ZIP。请保存 `Builds/AI娘的奇妙冒险.exe` 和 `Builds/SingleFile`，并沿用生成它的 Windows 用户。该用户的密钥容器 `AINiangAdventure.Win64.Patch.v1` 保存补丁签名私钥，私钥不会打包。失去密钥后需用新的完整启动器重新发布。
 - **验证**可运行 `./scripts/Test-AdventureUpdates.ps1`。测试使用独立的密钥、缓存和临时构建，不修改发布版本。安装时启动器在本机准备完整的新版运行目录，通过校验后再切换。系统盘应留出新版解压文件和一份补丁缓存所需的空间，当前版本建议至少预留 6 GB。
 - 在 PhotonAppSettings 中使用开通中国区的 Fusion AppID，启用 Use Name Server，固定区域为 `cn`，服务器为 `ns.photonengine.cn`。
-- 标题与菜单使用所提供的 UI 参考图，主菜单展示插画不代表可选角色。大肥鱼的对战立绘由工程模型渲染，四张缩略图由对应关卡相机拍摄。
+- 标题和菜单背景沿用所提供的 UI 参考图。选角、载入与结算使用 [克劳德](../Assets/Art/UI/Lobby/Versus.png) 与 [大肥鱼](../Assets/Art/UI/Lobby/BigFishBanner.png) 的 1120 × 604 模型渲染立绘。两张原图均朝右，[菜单](../Assets/Scripts/Menu/DuelMenu.Versus.cs) 按显示区域等比例裁切并镜像 2P。主菜单切换到克劳德时也使用这张立绘。四张场地缩略图由对应关卡相机拍摄。
 - 在主菜单的 Duel Menu 组件中替换 Menu Music，或在各场景主相机的 Cloude Duel 组件中替换 Battle Music。五个短音效共用 [CombatSounds](../Assets/Audio/Hitstop/CombatSounds.asset)。音效来自 yetiancai 的 Hitstop FREE Lite，原始音频的分发受[素材许可](../Assets/Audio/Hitstop/LICENSE.txt)限制。
 - 大肥鱼模型有[使用限制](../Assets/Models/Characters/BigFish/BigFishSource.txt)。本版本用于本地开发验证，对外分发前需核对模型和插画授权。

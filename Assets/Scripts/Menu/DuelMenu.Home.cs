@@ -76,11 +76,11 @@ namespace Cd.Duel
             ui.Fade(528, 0, 365, 720, Panel, true);
             if (featured == 1)
             {
-                ui.Art(versusArt, 529, 80, 751, 588, .559f, .107f, .439f, .382f);
+                FighterBanner(versusArt, new Rect(529, 80, 751, 588), new Vector2(.60f, .50f), 1f, mirror: true);
                 ui.Fade(527, 80, 230, 589, Panel, true);
                 ui.Fade(529, 420, 751, 250, Ink);
                 ui.Label("F E A T U R E D", 891, 516, 329, 35, 19, Gold, Right, true);
-                ui.Label("Claude娘", 849, 551, 375, 82, 56, Ivory, Right, true);
+                ui.Label(Names[0], 849, 551, 375, 82, 56, Ivory, Right, true);
             }
             ui.Fade(0, 519, 630, 152, Alpha(Ink, .75f));
         }

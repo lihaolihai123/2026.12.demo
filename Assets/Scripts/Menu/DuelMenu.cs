@@ -22,10 +22,12 @@ namespace Cd.Duel
         DuelMusic music;
         [SerializeField] DuelSoundBank sounds;
         AudioSource preview;
-        static readonly string[] Scenes = { "SunsetShrine", "CyberSakura", "RomanColosseum", "AutumnGorge" };
-        static readonly string[] MapNames = { "神社庭院", "赛博竞技场", "罗马斗兽场", "秋日峡谷" };
+        static readonly string[] Scenes = { "SunsetShrine", "CyberSakura", "RomanColosseum", "AutumnGorge",
+                                            "PeachWeir", "GlacierWatch" };
+        static readonly string[] MapNames = { "神社庭院", "赛博竞技场", "罗马斗兽场", "秋日峡谷",
+                                              "桃溪分水渠", "冰川观测站" };
         internal static int MapCount => Scenes.Length;
-        // Room ID 0 is retired. Existing clients use IDs 1..4 for these stages.
+        // Room ID 0 is retired. Append new stages to preserve IDs and MainMenu.maps order.
         internal const int FirstMapId = 1;
         internal static bool SupportsMapId(int id) => id >= FirstMapId && id < FirstMapId + MapCount;
         internal bool Tutorial { get; private set; }

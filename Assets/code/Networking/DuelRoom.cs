@@ -21,8 +21,8 @@ namespace ArenaDemo.Networking
             settings.UseNameServer = true;
             settings.Server = "ns.photonengine.cn";
             settings.FixedRegion = Region;
-            // Full combat checkpoints and the skill input history require matching builds.
-            settings.AppVersion = "Duel-Rollback-5";
+            // Both peers must support the same stage IDs, including the two seasonal arenas.
+            settings.AppVersion = "Duel-Rollback-6";
             return settings;
         }
 
@@ -39,7 +39,7 @@ namespace ArenaDemo.Networking
         internal int RankedPick;
         internal bool OpponentConceded;
         internal bool RetrySearch { get; private set; }
-        internal const string RankVersion = "Duel-CN-Ranked-S1-v3";
+        internal const string RankVersion = "Duel-CN-Ranked-S1-v4";
 
         internal void FindMatch(RankCard card, int character)
         {

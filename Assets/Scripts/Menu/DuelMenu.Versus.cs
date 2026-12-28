@@ -66,8 +66,8 @@ namespace Cd.Duel
             }
             ui.Fill(639, 84, 2, 265, Gold);
             ui.Vs(640, 258, loadingScreen ? 180 : 134);
-            ui.Art(maps[map], 532, 365, 216, 101);
-            ui.Frame(532, 365, 216, 101, Gold, 2);
+            ui.Art(maps[map], 544, 362, 192, 108);
+            ui.Frame(544, 362, 192, 108, Gold, 2);
             ui.Label(MapNames[map], 495, 470, 290, 43, 22, Gold, Center, true);
         }
         void Selection()
@@ -158,17 +158,22 @@ namespace Cd.Duel
             ui.Art(maps[map], 0, 0, 1280, 720);
             ui.Fade(0, 318, 1280, 351, Ink);
             ui.Header("场地选择", "STAGE SELECT", Online ? "房主选择    /    全员同步" : "本地对战    /    三局两胜");
-            ui.Label(MapNames[map], 56, 370, 890, 94, 55, Ivory, Left, true);
+            var title = ui.Label(MapNames[map], 56, 374, 890, 94, 55, Ivory, Left, true);
+            var shadow = title.gameObject.AddComponent<UnityEngine.UI.Shadow>();
+            shadow.effectColor = Alpha(Ink, .9f);
+            shadow.effectDistance = new Vector2(2, -3);
+            const int bottom = 624, caption = 38;
             int width = (1168 - 20 * (MapCount - 1)) / MapCount;
             int height = Mathf.RoundToInt(width * 9f / 16f);
+            int top = bottom - caption - height;
             for (int i = 0; i < MapCount; i++)
             {
                 int x = 56 + (width+20) * i, n = i;
-                ui.Art(maps[i], x, 624-height, width, height);
-                ui.Fade(x, 546, width, 78, Ink);
-                ui.Label(MapNames[i], x, 570, width, 49, 23, i == map ? Gold : Ivory, Center, true);
-                ui.Frame(x, 624-height, width, height, i == map ? Gold : Soft, i == map ? 5 : 1);
-                ui.Hit(MapNames[i], x, 624-height, width, height, () => ChooseMap(n));
+                ui.Art(maps[i], x, top, width, height);
+                ui.Fill(x, bottom-caption, width, caption, i == map ? Gold : Ink);
+                ui.Label(MapNames[i], x, bottom-caption, width, caption, 21, i == map ? Ink : Ivory, Center, true);
+                ui.Frame(x, top, width, height+caption, i == map ? Gold : Soft, i == map ? 4 : 1);
+                ui.Hit(MapNames[i], x, top, width, height+caption, () => ChooseMap(n));
             }
             PadFooter(MenuPad == null ? "点击场地切换    ·    更换地图会解除两名角色的锁定。" :
                 $"← → 或 {Nav("LB","")} / {Nav("RB","")}   切换地图    {Nav("A","")}   确认    ·    换图后双方需重新锁定。", Back, "回到选角");

@@ -60,7 +60,8 @@ namespace ArenaDemo.Networking.Editor
                 // street's index empty so unchanged arena streams still match the base.
                 scenes = new[] { "Assets/Scenes/MainMenu.unity", "Assets/Scenes/S1Reserved.unity",
                     "Assets/Scenes/SunsetShrine.unity", "Assets/Scenes/CyberSakura.unity",
-                    "Assets/Scenes/RomanColosseum.unity", "Assets/Scenes/AutumnGorge.unity" },
+                    "Assets/Scenes/RomanColosseum.unity", "Assets/Scenes/AutumnGorge.unity",
+                    "Assets/Scenes/PeachWeir.unity", "Assets/Scenes/GlacierWatch.unity" },
                 locationPathName = "Builds/Adventure/Adventure.exe",
                 target = BuildTarget.StandaloneWindows64,
                 options = BuildOptions.None

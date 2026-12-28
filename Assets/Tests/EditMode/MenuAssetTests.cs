@@ -9,7 +9,8 @@ namespace Cd.Combat.Tests
     public class MenuAssetTests
     {
         const string Menu = "Assets/Scenes/MainMenu.unity";
-        static readonly string[] Stages = { "SunsetShrine", "CyberSakura", "RomanColosseum", "AutumnGorge" };
+        static readonly string[] Stages = { "SunsetShrine", "CyberSakura", "RomanColosseum", "AutumnGorge",
+                                           "PeachWeir", "GlacierWatch" };
 
         [Test]
         public void PhotonUsesMainlandChinaOnly()

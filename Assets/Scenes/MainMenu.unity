@@ -251,6 +251,8 @@ MonoBehaviour:
   - {fileID: 2800000, guid: 784ebb81bf5513246b282618bcbdf55a, type: 3}
   - {fileID: 2800000, guid: efc9d964f95ede3488c3f045ebb2c663, type: 3}
   - {fileID: 2800000, guid: b9897a27f7434623acff23af53c8b2e5, type: 3}
+  - {fileID: 2800000, guid: 2d3e355b0f324454a92e13c6401cefaf, type: 3}
+  - {fileID: 2800000, guid: 0fe148aa0b1387c48a0189406eff2e31, type: 3}
   faces:
   - {fileID: 2800000, guid: 6c8a0f8fac5aa7d428b05b8e20d88714, type: 3}
   - {fileID: 2800000, guid: 1cc62572f37b44e6897c239189e02d30, type: 3}

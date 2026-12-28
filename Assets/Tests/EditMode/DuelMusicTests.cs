@@ -13,6 +13,8 @@ namespace Cd.Combat.Tests
         [TestCase("SunsetShrine", "樱庭刃决富士巅")]
         [TestCase("CyberSakura", "霓虹竞技场的冷脉冲")]
         [TestCase("RomanColosseum", "罗马竞技场")]
+        [TestCase("PeachWeir", "樱庭刃决富士巅")]
+        [TestCase("GlacierWatch", "霓虹竞技场的冷脉冲")]
         public void SceneHasMusicAndCombatSounds(string sceneName, string song)
         {
             var scene = EditorSceneManager.OpenPreviewScene($"Assets/Scenes/{sceneName}.unity");

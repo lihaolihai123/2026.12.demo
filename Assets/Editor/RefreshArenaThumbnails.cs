@@ -12,37 +12,45 @@ namespace Cd.Duel.Editor
     internal static class RefreshArenaThumbnails
     {
         const string Menu = "Tools/场景/更新三张对战地图预览图";
+        const string SeasonalMenu = "Tools/场景/更新季节场地预览图";
         // The stage picker also uses this texture as its full 1280×720 backdrop.
         const int Width = 1280, Height = 720;
         static readonly string[] Stages = { "SunsetShrine", "CyberSakura", "RomanColosseum" };
+        static readonly string[] SeasonalStages = { "PeachWeir", "GlacierWatch" };
 
         [MenuItem(Menu, true)]
+        [MenuItem(SeasonalMenu, true)]
         static bool CanRefresh() => !EditorApplication.isPlayingOrWillChangePlaymode &&
                                     !EditorApplication.isCompiling && !EditorApplication.isUpdating;
 
         [MenuItem(Menu)]
-        static void Refresh()
+        static void Refresh() => RefreshStages(Stages);
+
+        [MenuItem(SeasonalMenu)]
+        public static void RefreshSeasonal() => RefreshStages(SeasonalStages);
+
+        static void RefreshStages(string[] stages)
         {
             if (!CanRefresh()) return;
             const string title = "更新对战地图预览图";
             try
             {
-                var paths = Stages.Select(name => $"Assets/Art/UI/Lobby/{name}.jpg").ToArray();
+                var paths = stages.Select(name => $"Assets/Art/UI/Lobby/{name}.jpg").ToArray();
                 var originals = paths.Select(File.ReadAllBytes).ToArray();
-                var images = new byte[Stages.Length][];
-                for (int i = 0; i < Stages.Length; i++)
+                var images = new byte[stages.Length][];
+                for (int i = 0; i < stages.Length; i++)
                 {
-                    string path = $"Assets/Scenes/{Stages[i]}.unity";
+                    string path = $"Assets/Scenes/{stages[i]}.unity";
                     var open = SceneManager.GetSceneByPath(path);
                     if (open.IsValid() && open.isDirty)
-                        throw new InvalidOperationException($"{Stages[i]} 有未保存的修改，请先保存或撤销后再更新预览图。");
+                        throw new InvalidOperationException($"{stages[i]} 有未保存的修改，请先保存或撤销后再更新预览图。");
                     if (!File.Exists(paths[i] + ".meta") || new FileInfo(paths[i]).IsReadOnly)
                         throw new IOException($"图片只读或缺少 .meta 文件：{paths[i]}");
-                    EditorUtility.DisplayProgressBar(title, Stages[i], i / (float)Stages.Length);
+                    if (!Application.isBatchMode) EditorUtility.DisplayProgressBar(title, stages[i], i / (float)stages.Length);
                     images[i] = Capture(path);
                 }
 
-                // Render all three first. Keep the existing GUIDs and restore the old JPEGs on a write failure.
+                // Render the whole set first. Preserve existing GUIDs on a refresh.
                 int writing = 0;
                 try
                 {
@@ -56,14 +64,15 @@ namespace Cd.Duel.Editor
                     throw;
                 }
                 foreach (string path in paths) AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
-                Debug.Log($"已更新三张 {Width}×{Height} 对战地图预览图，位于 Assets/Art/UI/Lobby。");
+                Debug.Log($"已更新 {stages.Length} 张 {Width}×{Height} 对战地图预览图，位于 Assets/Art/UI/Lobby。");
             }
             catch (Exception error)
             {
+                if (Application.isBatchMode) throw;
                 Debug.LogException(error);
                 EditorUtility.DisplayDialog(title, error.Message, "确定");
             }
-            finally { EditorUtility.ClearProgressBar(); }
+            finally { if (!Application.isBatchMode) EditorUtility.ClearProgressBar(); }
         }
 
         static byte[] Capture(string path)
@@ -75,16 +84,22 @@ namespace Cd.Duel.Editor
                 var roots = preview.GetRootGameObjects();
                 var duel = roots.SelectMany(go => go.GetComponentsInChildren<CloudeDuel>()).SingleOrDefault();
                 var scenery = roots.SelectMany(go => go.GetComponentsInChildren<ArenaAnimationPlayer>()).SingleOrDefault();
-                if (!duel || !duel.TryGetComponent<Camera>(out var camera) || !scenery ||
-                    !scenery.GetComponentsInChildren<Renderer>().Any(r => r.enabled))
-                    throw new InvalidOperationException($"{path} 缺少对战相机或可渲染的场景，请检查 GLB 导入。");
+                var seasonal = roots.SelectMany(go => go.GetComponentsInChildren<WatershedMotion>()).SingleOrDefault();
+                Component stage = scenery ? (Component)scenery : seasonal;
+                if (!duel || !duel.TryGetComponent<Camera>(out var camera) || !stage ||
+                    !stage.GetComponentsInChildren<Renderer>().Any(r => r.enabled))
+                    throw new InvalidOperationException($"{path} 缺少对战相机或可渲染的场景，请检查场景模型导入。");
 
                 foreach (var root in roots)
                 {
                     if (root.name == "Player Markers") root.SetActive(false);
                     foreach (var canvas in root.GetComponentsInChildren<Canvas>()) canvas.enabled = false;
                 }
-                SampleOpeningFrame(scenery);
+                if (scenery) SampleOpeningFrame(scenery);
+                // Both gates start closed. WatershedMotion normally hides these streams in Awake.
+                if (seasonal && !seasonal.winter)
+                    foreach (var r in seasonal.GetComponentsInChildren<MeshRenderer>())
+                        if (r.name.StartsWith("Chute", StringComparison.Ordinal)) r.enabled = false;
                 camera.enabled = false;
                 camera.scene = preview;
                 camera.aspect = Width / (float)Height;

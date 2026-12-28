@@ -21,7 +21,7 @@
 
 - **正式入口**　[MainMenu.unity](../Assets/Scenes/MainMenu.unity) 上的 `DuelMenu` 保存模式、选角和场地。`StartLoad → LoadStage` 以 Additive 叠加加载对战场景，保留菜单、音乐和联机会话，退出时卸载场地。菜单选角编号 0 为克劳德，1 为大肥鱼。
 - **直接调试**　打开 [SunsetShrine.unity](../Assets/Scenes/SunsetShrine.unity)，在主相机上找 `CloudeDuel`。`Awake → SpawnFighter → CloudeView` 运行时生成两人。直接打开对战场地时默认 P1 大肥鱼、P2 克劳德。无主菜单的本地模式可用 F2 / F3 换人重开、Tab 切陪练、R 重开、N 进下一小局、F1 / Esc 查看操作。菜单进入时以 `Picks` 为准。旧命令行 `-duelOnline` 直连路径使用克劳德镜像。
-- **场地范围**　菜单和 `BuildAdventure` 包含 SunsetShrine、CyberSakura、RomanColosseum、AutumnGorge 四张图。AutumnCableway 灰模仅用于编辑器。房间沿用地图编号 1 至 4，菜单下标为 0 至 3。编号 0 已停用，好友房由房主选择，排位随机。默认 [EditorBuildSettings.asset](../ProjectSettings/EditorBuildSettings.asset) 还启用了 NetworkRunner，SampleScene 已禁用。
+- **场地范围**　菜单和 `BuildAdventure` 按顺序包含 SunsetShrine、CyberSakura、RomanColosseum、AutumnGorge、PeachWeir、GlacierWatch。房间地图编号为 1 至 6，菜单下标为 0 至 5，构建序号为 2 至 7。房间地图编号 0 已停用，好友房由房主选择，排位随机。AutumnCableway 灰模仅用于编辑器。默认 [EditorBuildSettings.asset](../ProjectSettings/EditorBuildSettings.asset) 还启用了 NetworkRunner，SampleScene 已禁用。
 - **独立测试**　[NetworkRunner.unity](../Assets/Scenes/NetworkRunner.unity) 的 NetworkManager 挂有 `FusionSessionAutoStart`、`FusionFightingInputBridge` 和 `NetworkCubeSpawner`，用于 ArenaDemoRoom 方块测试。正式对战从主菜单的 `DuelRoom` 进入。当前项目中未找到早期对话里的 `PlanV1Duel` 场景或控制器。
 
 ### 一次出拳如何进入画面
@@ -67,7 +67,7 @@
 
 | 项目 | 本地 LocalDuel | 联机 OnlineDuel |
 |---|---|---|
-| 场地半宽 | 默认 3.25 米，另按视口收窄。秋日峡谷可横向移动 | 默认 2.5 米。秋日峡谷由房主 `ConfigureNetworkArena` 设置半宽与最大间距，通过检查点同步给客机 |
+| 场地半宽 | 默认 3.25 米，另按视口收窄。秋日峡谷、桃溪分水渠和冰川观测站各为 10 米 | 默认 2.5 米。三张横向移动地图由房主 `ConfigureNetworkArena` 设置半宽与最大间距，通过检查点同步给客机 |
 | 打击停顿 | `CloudeDuel.Update` 扣除停顿时间后再累积模拟步，普通停顿时回合计时也停，HUD 可继续更新 | `TickHitStop` 继续扣回合时间，冻结角色和招式，继续接收输入 |
 | 暂停 | 暂停本地模拟并清理输入 | 菜单阻断本机操作，房主继续推进比赛 |
 
@@ -139,7 +139,7 @@
 
 **修改网络字段时**　[DuelCheckpoint.cs](../Assets/Scripts/Combat/DuelCheckpoint.cs) 保存原始状态，`Fighter.CaptureOnline / RestoreOnline` 成对写读，`FighterCheckpoint.View` 再生成显示快照。每份 `FighterCheckpoint` 占 52 个 32 位字。`DuelCheckpoint` 包含双方状态、场地边界、搓招记录、终结技和对拼进度，共 127 字。两份接收队列各 4 字，停顿 1 字，`RollbackFrame` 共 **136 字**。对应 `ReplayWords` 的 64 + 64 + 8，`Spawned` 检查大小。这个数字只指回滚部分，整个网络包还有其他字段。协议变动时核对两端版本、字段顺序、打包掩码和 [CheckpointTests.cs](../Assets/Tests/EditMode/CheckpointTests.cs)。
 
-**排位与持久化**　`DuelMenu.Ranked.cs` 管排队、结算和榜单页面，`DuelMovement.Ranked.cs` 交换玩家资料、随机选图和处理认输。`RankLadder.cs` 定义胜 +25、负 −15、最低 0 和前 100 名合并，`SeasonRecord.pending` 防止重复结算。`RankDirectory.cs` 将战绩写入 PlayerPrefs 并通过独立 Photon 房间交换榜单，可离线显示缓存。当前架构依赖本机记录和房间同步，不能当作独立后台保存的可信战绩。好友和广场版本为 `Duel-Rollback-5`，排位为 `Duel-CN-Ranked-S1-v3`。
+**排位与持久化**　`DuelMenu.Ranked.cs` 管排队、结算和榜单页面，`DuelMovement.Ranked.cs` 交换玩家资料、随机选图和处理认输。`RankLadder.cs` 定义胜 +25、负 −15、最低 0 和前 100 名合并，`SeasonRecord.pending` 防止重复结算。`RankDirectory.cs` 将战绩写入 PlayerPrefs 并通过独立 Photon 房间交换榜单，可离线显示缓存。当前架构依赖本机记录和房间同步，不能当作独立后台保存的可信战绩。好友和广场版本为 `Duel-Rollback-6`，排位为 `Duel-CN-Ranked-S1-v4`。
 
 ## 6. 其他模块和动画
 
@@ -150,7 +150,7 @@
 | [战斗 UI](../Assets/Scripts/Unity) | `DuelHud` 处理血条、防御、能量、连击、计时和结算。`DuelHud.Local` 管爆气、冷却、教学提示。`DuelShape` 生成斜边分段条 | HUD 保留结果文字，原火花、光束和落地效果用于兼容模式 |
 | [战斗交互特效](CombatFeedback.md) | `DuelVfx` 按确认事件和双人姿势生成接触点。`DuelStrokes` 绘制挥击、命中、防御、脉冲、落地与能量。`DuelVfxProfile` 保存颜色、时长和减弱档 | 脉冲在 ActionFrame 12–34 显示，18–24 可命中。挥空没有命中火花。角力、互击和满蓝对拼按各自结果处理 |
 | 音效与音乐 | `DuelSoundBank.cs` 保存资源引用，`DuelEffects.Observe` 可提前发出挥击声，`DuelEffects.Contact` 按结果播命中与格挡声。`DuelMusic.cs` 用两个 AudioSource 交叉淡化并保存音量 | 网络回滚可能重复经过同一攻击帧。新增命中提示应接确认事件，挥击预示才跟随预测 |
-| 场地与相机 | `CloudeDuel.Present` 处理震动、透视视角和脚下光圈。`CablewayFraming.cs` 为透视场地贴墙与跳跃留画面空间。`AutumnGorgeMotion.cs` 驱动缆车、门、无人机、落叶和冲击风。[ArenaAnimationPlayer.cs](../Assets/Scripts/Unity/ArenaAnimationPlayer.cs) 在神社、赛博竞技场和罗马斗兽场按各组循环长度采样 GLB 环境动画 | `ArenaFooting.shader` 读脚位与光圈强度，`Gorge.shader / GorgeSiding.hlsl` 画峡谷。两份 `FootShadow.shader` 用于排练。旧角色材质还有 BigFishDuel、Bloomers、CloudeMarigold |
+| 场地与相机 | `CloudeDuel.Present` 处理震动、透视视角和脚下光圈。`CablewayFraming.cs` 为透视场地贴墙与跳跃留画面空间。`AutumnGorgeMotion.cs` 驱动缆车、门、无人机、落叶和冲击风。[ArenaAnimationPlayer.cs](../Assets/Scripts/Unity/ArenaAnimationPlayer.cs) 在神社、赛博竞技场和罗马斗兽场按各组循环长度采样 GLB 环境动画。[WatershedMotion.cs](../Assets/Scripts/Unity/WatershedMotion.cs) 驱动桃溪水闸和冰川钻机，按战斗快照生成脚下水花和冰屑 | `ArenaFooting.shader` 读脚位与光圈强度，`Gorge.shader / GorgeSiding.hlsl` 画峡谷，`Watershed.shader / WaterAndIce.hlsl` 画水面和冰层。两份 `FootShadow.shader` 用于排练。旧角色材质还有 BigFishDuel、Bloomers、CloudeMarigold |
 
 ### 本地与联机终结技
 
@@ -203,6 +203,6 @@ Unity Test Runner 的 EditMode 用例集中在 [Assets/Tests/EditMode](../Assets
 
 原索引按模块整理了当时 Assets 中 109 个项目 C# 文件（含编辑器与测试）以及 scripts 中 3 个 C# 工具、4 个 PowerShell 脚本和 3 个 CMD 入口。场景、控制器、Timeline、着色器和程序集配置按与功能的关联核对。Photon SDK 按接入点梳理，Unity TutorialInfo 模板、包缓存、编译产物和第三方 SDK 内部未逐行审阅。
 
-- [对战操作说明](CloudeDuel.md) 列出四张可选地图和仅用于编辑器的灰模场地。
+- [对战操作说明](CloudeDuel.md) 列出六张可选地图和仅用于编辑器的灰模场地。
 - 房间版本或字段布局改变后应同步核对[联机说明](../Assets/code/Networking/README.md)、`ReplayWords` 和检查点尺寸。
 - [主菜单与打包](Adventure.md)、[大肥鱼排练](BigFishMotion.md)、[克劳德排练](CloudeMotion.md) 可用于查看操作细节。[Assets/Docs](../Assets/Docs) 保存概要设计和网络规范，评估已实现功能时以对应版本的实际调用路径为准。
